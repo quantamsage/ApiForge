@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects">← Projects</a></p>
+    <h1>{{ project.name }}</h1>
+    <p class="mono muted">{{ project.base_url }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/projects/{{ project.id }}/edit">Edit</a>
+    <form method="post" action="/projects/{{ project.id }}/delete" class="inline-form"
+          onsubmit="return confirm('Delete this project and all of its specifications, test cases and test runs? This cannot be undone.');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-danger">Delete</button>
+    </form>
+  </div>
+</div>
+
+{% if project.description %}
+<div class="card"><p class="description">{{ project.description }}</p></div>
+{% endif %}
+
+<div class="stats">
+  <div class="stat"><div class="stat-label">Specifications</div><div class="stat-value">{{ counts.specifications }}</div></div>
+  <div class="stat"><div class="stat-label">Test cases</div><div class="stat-value">{{ counts.test_cases }}</div></div>
+  <div class="stat"><div class="stat-label">Test runs</div><div class="stat-value">{{ counts.test_runs }}</div></div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Details</h2>
+    <dl class="details">
+      <dt>Base URL</dt><dd class="mono">{{ project.base_url }}</dd>
+      <dt>Created</dt><dd>{{ project.created_at | datetime }}</dd>
+      <dt>Last updated</dt><dd>{{ project.updated_at | datetime }}</dd>
+    </dl>
+  </div>
+
+  <div class="card">
+    <h2>Authentication</h2>
+    <dl class="details">
+      {% set s = project.auth_settings or {} %}
+      {% if project.auth_type == "none" %}
+        <dt>Type</dt><dd>None</dd>
+      {% elif project.auth_type == "bearer" %}
+        <dt>Type</dt><dd>Bearer token</dd>
+      {% elif project.auth_type == "api_key" %}
+        <dt>Type</dt><dd>API key</dd>
+        <dt>Sent as</dt><dd><span class="mono">{{ s.name }}</span> ({{ "query parameter" if s.location == "query" else "header" }})</dd>
+      {% elif project.auth_type == "basic" %}
+        <dt>Type</dt><dd>Basic auth</dd>
+        <dt>Username</dt><dd class="mono">{{ s.username }}</dd>
+      {% endif %}
+      {% if project.auth_type != "none" %}
+        <dt>Credential</dt>
+        <dd>{% if has_credentials %}<span class="redacted">•••••••• stored (encrypted)</span>{% else %}<span class="text-fail">missing</span>{% endif %}</dd>
+      {% endif %}
+    </dl>
+  </div>
+</div>
+
+<div class="card">
+  <h2>API specification</h2>
+  {% if counts.specifications %}
+    <p class="muted">{{ counts.specifications }} specification(s) uploaded.</p>
+  {% else %}
+    <p class="muted">No OpenAPI specification uploaded yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Test runs</h2>
+  {% if runs %}
+    {% with show_project = false %}{% include "_runs_table.html" %}{% endwith %}
+  {% else %}
+    <p class="muted">No test runs yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

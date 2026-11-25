@@ -1,0 +1,81 @@
+"""FastAPI application factory.
+
+Run with:  uvicorn app.main:create_app --factory --reload
+(apply migrations first:  alembic upgrade head)
+"""
+
+import logging
+import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.sessions import SessionMiddleware
+
+from app.core.config import Settings, get_settings
+from app.core.database import create_db_engine, create_session_factory
+from app.routers import dashboard, projects
+from app.web import render
+
+logger = logging.getLogger(__name__)
+STATIC_DIR = Path(__file__).parent / "static"
+
+_ERROR_MESSAGES = {
+    400: "The request contained invalid parameters.",
+    403: "This request was rejected.",
+    404: "The page you were looking for could not be found.",
+    405: "This action is not allowed here.",
+}
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    engine = create_db_engine(settings.database_url)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        engine.dispose()
+
+    app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.session_factory = create_session_factory(engine)
+
+    session_secret = settings.secret_key.get_secret_value()
+    if not session_secret:
+        logger.warning("SECRET_KEY is not set; using a random key (sessions reset on restart).")
+        session_secret = secrets.token_urlsafe(32)
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=session_secret,
+        session_cookie="apiforge_session",
+        same_site="lax",
+        https_only=settings.session_https_only,
+    )
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    app.include_router(dashboard.router)
+    app.include_router(projects.router)
+
+    _register_error_handlers(app)
+    return app
+
+
+def _register_error_handlers(app: FastAPI) -> None:
+    def error_page(request: Request, status_code: int, detail: object = None) -> HTMLResponse:
+        message = str(detail) if status_code == 403 and detail else _ERROR_MESSAGES.get(status_code, "Something went wrong.")
+        return render(request, "error.html", {"status_code": status_code, "message": message}, status_code=status_code)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, _exc: RequestValidationError) -> HTMLResponse:
+        return error_page(request, 400)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> HTMLResponse:
+        return error_page(request, exc.status_code, exc.detail)

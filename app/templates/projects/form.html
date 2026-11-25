@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% set editing = project is not none %}
+{% block title %}{{ "Edit " ~ project.name if editing else "New project" }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    {% if editing %}<p class="small"><a href="/projects/{{ project.id }}">← {{ project.name }}</a></p>{% endif %}
+    <h1>{{ "Edit project" if editing else "New project" }}</h1>
+  </div>
+</div>
+
+<div class="card form-card">
+  {% for e in errors %}<div class="alert alert-error">{{ e }}</div>{% endfor %}
+
+  <form method="post" action="{{ '/projects/%d/edit' % project.id if editing else '/projects' }}" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <label>Name
+      <input type="text" name="name" value="{{ values.name or '' }}" required maxlength="100">
+    </label>
+    <label>Description <span class="muted small">(optional)</span>
+      <textarea name="description" rows="3" maxlength="2000">{{ values.description or '' }}</textarea>
+    </label>
+    <label>Base URL
+      <input type="url" name="base_url" value="{{ values.base_url or '' }}" required maxlength="2048"
+             placeholder="https://api.example.com/v1">
+      <span class="hint">Only test APIs you own or are explicitly authorized to test.</span>
+    </label>
+
+    <fieldset>
+      <legend>Authentication</legend>
+      <label>Type
+        <select name="auth_type" id="auth_type">
+          {% for value, label in [("none", "None"), ("bearer", "Bearer token"), ("api_key", "API key"), ("basic", "Basic auth")] %}
+          <option value="{{ value }}" {{ "selected" if values.auth_type == value }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <div class="auth-fields" data-auth="bearer">
+        <label>Bearer token
+          <input type="password" name="bearer_token" autocomplete="new-password">
+          {% if editing and project.auth_type == "bearer" and has_credentials %}<span class="hint">A token is stored. Leave blank to keep it.</span>{% endif %}
+        </label>
+      </div>
+
+      <div class="auth-fields" data-auth="api_key">
+        <label>Key name
+          <input type="text" name="api_key_name" value="{{ values.api_key_name or '' }}" placeholder="X-API-Key" maxlength="100">
+        </label>
+        <label>Send key in
+          <select name="api_key_location">
+            <option value="header" {{ "selected" if values.api_key_location != "query" }}>Header</option>
+            <option value="query" {{ "selected" if values.api_key_location == "query" }}>Query parameter</option>
+          </select>
+        </label>
+        <label>Key value
+          <input type="password" name="api_key_value" autocomplete="new-password">
+          {% if editing and project.auth_type == "api_key" and has_credentials %}<span class="hint">A key is stored. Leave blank to keep it.</span>{% endif %}
+        </label>
+      </div>
+
+      <div class="auth-fields" data-auth="basic">
+        <label>Username
+          <input type="text" name="username" value="{{ values.username or '' }}" maxlength="200">
+        </label>
+        <label>Password
+          <input type="password" name="password" autocomplete="new-password">
+          {% if editing and project.auth_type == "basic" and has_credentials %}<span class="hint">A password is stored. Leave blank to keep it.</span>{% endif %}
+        </label>
+      </div>
+
+      <p class="hint">Credentials are encrypted at rest, never displayed again, and never sent to the AI service.</p>
+    </fieldset>
+
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">{{ "Save changes" if editing else "Create project" }}</button>
+      <a class="btn" href="{{ '/projects/%d' % project.id if editing else '/projects' }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Show only the credential fields for the selected authentication type.
+  (function () {
+    var select = document.getElementById("auth_type");
+    function update() {
+      document.querySelectorAll(".auth-fields").forEach(function (el) {
+        el.hidden = el.dataset.auth !== select.value;
+      });
+    }
+    select.addEventListener("change", update);
+    update();
+  })();
+</script>
+{% endblock %}

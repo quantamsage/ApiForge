@@ -1,0 +1,33 @@
+{# Expects `runs`: list of RecentRun; `show_project` (bool). #}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Run</th>
+        {% if show_project %}<th>Project</th>{% endif %}
+        <th>Status</th>
+        <th class="num">Tests</th>
+        <th class="num">Passed</th>
+        <th class="num">Failed</th>
+        <th class="num">Errors</th>
+        <th>Started</th>
+        <th class="num">Duration</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for run in runs %}
+      <tr>
+        <td>#{{ run.id }}</td>
+        {% if show_project %}<td><a href="/projects/{{ run.project_id }}">{{ run.project_name }}</a></td>{% endif %}
+        <td><span class="status status-{{ run.status }}">{{ run.status }}</span></td>
+        <td class="num">{{ run.total_tests }}</td>
+        <td class="num">{{ run.passed_tests }}</td>
+        <td class="num">{{ run.failed_tests }}</td>
+        <td class="num">{{ run.error_tests }}</td>
+        <td class="muted">{{ run.started_at | datetime }}</td>
+        <td class="num">{{ run.duration | duration }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
