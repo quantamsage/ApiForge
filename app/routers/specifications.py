@@ -1,8 +1,8 @@
-"""OpenAPI specification pages: upload, revision list and summary."""
+"""OpenAPI specification pages: upload, revision list, summary and endpoint explorer."""
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.dependencies import get_db, get_project_or_404, get_settings
 from app.models import APISpecification, Project
 from app.services import specification_service
-from app.services.explorer import group_endpoints
+from app.services.explorer import filter_endpoints, group_endpoints
 from app.services.specification_service import SpecificationImportError
 from app.web import flash, redirect, render, verify_csrf
 
@@ -90,3 +90,30 @@ def specification_detail(
         "nav": "projects",
     }
     return render(request, "specifications/detail.html", context)
+
+
+@router.get("/endpoints", response_class=HTMLResponse)
+def endpoint_explorer(
+    request: Request,
+    spec: int | None = Query(None),
+    q: str = Query("", max_length=200),
+    method: str = Query("", max_length=10),
+    project: Project = Depends(get_project_or_404),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    active = specification_service.get_active_specification(db, project.id)
+    selected = _spec_or_404(db, project, spec) if spec is not None else active
+    context: dict[str, Any] = {"project": project, "spec": selected, "nav": "projects", "q": q, "method": method.upper()}
+    if selected is not None:
+        model = selected.parsed_content
+        endpoints = filter_endpoints(model["endpoints"], q, method)
+        context.update(
+            {
+                "model": model,
+                "is_active": active is not None and active.id == selected.id,
+                "groups": group_endpoints(model, endpoints),
+                "match_count": len(endpoints),
+                "methods": sorted({e["method"] for e in model["endpoints"]}),
+            }
+        )
+    return render(request, "specifications/explorer.html", context)

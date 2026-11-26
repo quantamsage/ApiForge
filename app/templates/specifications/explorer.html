@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Endpoints · {{ project.name }}{% endblock %}
+
+{% macro content_block(content) %}
+  {% for media_type, media in content.items() %}
+    <div>
+      <span class="media-type">{{ media_type }}</span>
+      {% if media.schema is not none %}— <strong>{{ media.schema | schema_label }}</strong>{% endif %}
+      {% if media.schema is not none %}
+      <details class="schema-toggle"><summary>Schema</summary><pre class="schema">{{ media.schema | pretty_json }}</pre></details>
+      {% endif %}
+      {% if media.example is defined and media.example is not none %}
+      <details class="schema-toggle"><summary>Example</summary><pre class="schema">{{ media.example | pretty_json }}</pre></details>
+      {% endif %}
+    </div>
+  {% endfor %}
+{% endmacro %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}">← {{ project.name }}</a></p>
+    <h1>Endpoint explorer</h1>
+    {% if spec %}
+    <p class="muted">
+      <a href="/projects/{{ project.id }}/specifications/{{ spec.id }}">{{ model.info.title }} {{ model.info.version }}</a>
+      · revision {{ spec.revision }}
+      {% if is_active %}<span class="status status-completed">active</span>{% else %}<span class="status">superseded</span> <a href="/projects/{{ project.id }}/endpoints">view active</a>{% endif %}
+      · OpenAPI {{ spec.version }}
+    </p>
+    {% endif %}
+  </div>
+  <a class="btn" href="/projects/{{ project.id }}/specifications">Specifications</a>
+</div>
+
+{% if not spec %}
+<div class="card empty-state">
+  <p class="muted">Upload an OpenAPI specification to explore its endpoints.</p>
+  <a class="btn btn-primary" href="/projects/{{ project.id }}/specifications">Upload specification</a>
+</div>
+{% else %}
+
+<form method="get" class="filters">
+  {% if not is_active %}<input type="hidden" name="spec" value="{{ spec.id }}">{% endif %}
+  <label>Search
+    <input type="text" name="q" value="{{ q }}" placeholder="Path, summary, operation id or tag" maxlength="200">
+  </label>
+  <label style="flex: 0 0 auto">Method
+    <select name="method">
+      <option value="">All</option>
+      {% for m in methods %}<option value="{{ m }}" {{ "selected" if method == m }}>{{ m }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="btn">Filter</button>
+  {% if q or method %}<a class="btn" href="/projects/{{ project.id }}/endpoints{{ '' if is_active else '?spec=%d' % spec.id }}">Clear</a>{% endif %}
+</form>
+
+<p class="muted small">{{ match_count }} of {{ model.endpoints | length }} endpoints</p>
+
+{% for group in groups %}
+<section class="card">
+  <h2>{{ group.name }} {% if group.description %}<span class="muted small">— {{ group.description }}</span>{% endif %}</h2>
+  {% for e in group.endpoints %}
+  <details class="endpoint{{ ' deprecated' if e.deprecated }}" id="ep-{{ e.index }}">
+    <summary>
+      <span class="method method-{{ e.method | lower }}">{{ e.method }}</span>
+      <span class="mono">{{ e.path }}</span>
+      {% if e.summary %}<span class="muted">{{ e.summary }}</span>{% endif %}
+      {% if e.deprecated %}<span class="status">deprecated</span>{% endif %}
+      {% if e.security %}<span class="small muted" title="Requires authentication">🔒</span>{% endif %}
+    </summary>
+    <div class="endpoint-body">
+      {% if e.description or e.operation_id %}
+      <div>
+        {% if e.description %}<p class="description">{{ e.description }}</p>{% endif %}
+        {% if e.operation_id %}<p class="small muted">Operation id: <span class="mono">{{ e.operation_id }}</span></p>{% endif %}
+      </div>
+      {% endif %}
+
+      <div>
+        <h4>Parameters</h4>
+        {% if e.parameters %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>In</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+            <tbody>
+              {% for p in e.parameters %}
+              <tr>
+                <td class="mono">{{ p.name }}{% if p.deprecated %} <span class="status">deprecated</span>{% endif %}</td>
+                <td>{{ p.in }}</td>
+                <td>{{ p.schema | schema_label }}{% if p.schema and p.schema.enum %}<div class="small muted">{{ p.schema.enum | join(", ") }}</div>{% endif %}</td>
+                <td>{{ "yes" if p.required else "no" }}</td>
+                <td class="wrap">{{ p.description }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}<p class="muted small">None</p>{% endif %}
+      </div>
+
+      <div>
+        <h4>Request body</h4>
+        {% if e.request_body %}
+          <p class="small">{{ "Required" if e.request_body.required else "Optional" }}{% if e.request_body.description %} — {{ e.request_body.description }}{% endif %}</p>
+          {{ content_block(e.request_body.content) }}
+        {% else %}<p class="muted small">None</p>{% endif %}
+      </div>
+
+      <div>
+        <h4>Responses</h4>
+        {% if e.responses %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Status</th><th>Description</th><th>Body</th></tr></thead>
+            <tbody>
+              {% for r in e.responses %}
+              <tr>
+                <td class="mono">{{ r.status }}</td>
+                <td class="wrap">{{ r.description }}{% if r.headers %}<div class="small muted">Headers: {{ r.headers | join(", ") }}</div>{% endif %}</td>
+                <td class="wrap">{% if r.content %}{{ content_block(r.content) }}{% else %}<span class="muted small">No body</span>{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}<p class="muted small">No responses documented.</p>{% endif %}
+      </div>
+
+      <div>
+        <h4>Security</h4>
+        {% with requirements = e.security, schemes = model.security_schemes %}{% include "specifications/_security.html" %}{% endwith %}
+        <p class="hint">
+          {% if e.security_source == "operation" %}Set on this operation.
+          {% elif e.security_source == "global" %}Inherited from the document's default.
+          {% else %}No security is declared for this API.{% endif %}
+        </p>
+      </div>
+    </div>
+  </details>
+  {% endfor %}
+</section>
+{% else %}
+<div class="card"><p class="muted">No endpoints match your filter.</p></div>
+{% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Open the endpoint linked from the summary page (#ep-N).
+  (function () {
+    if (!location.hash) return;
+    var el = document.getElementById(location.hash.slice(1));
+    if (el && el.tagName === "DETAILS") { el.open = true; }
+  })();
+</script>
+{% endblock %}
