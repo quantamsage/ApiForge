@@ -28,7 +28,13 @@ def _test_case(project: Project, **kw) -> TestCase:
 
 def _populate(db: Session) -> tuple[Project, TestRun, TestCase]:
     project = _project(db)
-    db.add(APISpecification(project=project, version="3.0.3", original_filename="a.yaml", raw_content="{}", parsed_content={}))
+    db.add(
+        APISpecification(
+            project=project, revision=1, version="3.0.3", original_filename="a.yaml", content_format="yaml",
+            content_sha256="0" * 64, title="Demo", api_version="1.0", endpoint_count=0,
+            raw_content="{}", parsed_content={},
+        )
+    )
     case = _test_case(project, review_status="approved")
     run = TestRun(project=project, status="completed", total_tests=1, passed_tests=0, failed_tests=1)
     result = TestResult(test_run=run, test_case=case, status="FAILED", assertion_results=[{"ok": False}])

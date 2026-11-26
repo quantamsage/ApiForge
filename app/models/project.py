@@ -40,7 +40,7 @@ class Project(Base):
         back_populates="project",
         cascade="all, delete-orphan",
         passive_deletes=True,
-        order_by="APISpecification.created_at.desc()",
+        order_by="APISpecification.revision.desc()",
     )
     test_cases: Mapped[list["TestCase"]] = relationship(
         back_populates="project", cascade="all, delete-orphan", passive_deletes=True
