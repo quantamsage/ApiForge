@@ -12,6 +12,7 @@ from app.models import Project
 from app.schemas.project import ProjectForm
 from app.services import project_service
 from app.services.project_service import ProjectError, SecretBoxFactory
+from app.services.specification_service import get_active_specification
 from app.web import flash, redirect, render, verify_csrf
 
 router = APIRouter(prefix="/projects")
@@ -120,6 +121,7 @@ def project_detail(
         "counts": project_service.project_counts(db, project.id),
         "runs": project_service.recent_runs(db, project_id=project.id),
         "has_credentials": project.secret is not None,
+        "active_spec": get_active_specification(db, project.id),
         "nav": "projects",
     }
     return render(request, "projects/detail.html", context)

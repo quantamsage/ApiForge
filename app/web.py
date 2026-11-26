@@ -1,5 +1,6 @@
 """Template rendering, flash messages and CSRF protection for HTML forms."""
 
+import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.core.security import csrf_tokens_match, new_csrf_token
+from app.services.explorer import schema_label
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
@@ -28,8 +30,15 @@ def _format_duration(seconds: float | None) -> str:
     return f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.2f} s"
 
 
+def _pretty_json(value: Any) -> str:
+    # Returned as plain text: Jinja autoescaping keeps document content inert.
+    return json.dumps(value, indent=2, ensure_ascii=False, sort_keys=False)
+
+
 templates.env.filters["datetime"] = _format_datetime
 templates.env.filters["duration"] = _format_duration
+templates.env.filters["pretty_json"] = _pretty_json
+templates.env.filters["schema_label"] = schema_label
 
 
 def flash(request: Request, message: str, category: str = "info") -> None:

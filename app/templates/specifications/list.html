@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Specifications · {{ project.name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}">← {{ project.name }}</a></p>
+    <h1>API specifications</h1>
+    <p class="muted">Upload an OpenAPI 3.0 or 3.1 document (JSON or YAML). Each upload becomes a new revision; the newest one is active.</p>
+  </div>
+  {% if active %}<a class="btn btn-primary" href="/projects/{{ project.id }}/endpoints">Explore endpoints</a>{% endif %}
+</div>
+
+<div class="card form-card">
+  <h2>Upload specification</h2>
+  {% if errors %}
+  <div class="alert alert-error">
+    <strong>The specification was not imported.</strong>
+    <ul class="error-list">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form method="post" action="/projects/{{ project.id }}/specifications" enctype="multipart/form-data" class="stack" id="spec-upload">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>OpenAPI file
+      <input type="file" name="file" accept=".json,.yaml,.yml,application/json,application/yaml" required>
+      <span class="hint">.json, .yaml or .yml, up to {{ max_size_mb }} MB. Only local references (#/...) are supported; external files and URLs are never fetched.</span>
+    </label>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary" id="spec-upload-button">Upload and validate</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Revisions</h2>
+  {% if specs %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Revision</th><th>Title</th><th>API version</th><th>OpenAPI</th><th>File</th>
+          <th class="num">Endpoints</th><th>Uploaded</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in specs %}
+        <tr>
+          <td><a href="/projects/{{ project.id }}/specifications/{{ s.id }}">#{{ s.revision }}</a>
+              {% if loop.first %}<span class="status status-completed">active</span>{% endif %}</td>
+          <td>{{ s.title }}</td>
+          <td>{{ s.api_version }}</td>
+          <td>{{ s.version }}</td>
+          <td class="muted">{{ s.original_filename }} <span class="small">({{ s.content_format }})</span></td>
+          <td class="num">{{ s.endpoint_count }}</td>
+          <td class="muted">{{ s.created_at | datetime }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No specification uploaded yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById("spec-upload").addEventListener("submit", function () {
+    var button = document.getElementById("spec-upload-button");
+    button.disabled = true;
+    button.textContent = "Validating…";
+  });
+</script>
+{% endblock %}

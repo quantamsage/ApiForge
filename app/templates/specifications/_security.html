@@ -1,0 +1,28 @@
+{# Renders a list of security requirements (alternatives). Expects `requirements` and `schemes`. #}
+{% if not requirements %}
+  <span class="muted">No authentication</span>
+{% else %}
+  <ul class="plain-list">
+  {% for req in requirements %}
+    <li>
+      {% if not loop.first %}<span class="muted small">or</span> {% endif %}
+      {% if req.optional %}
+        <span class="muted">anonymous access allowed</span>
+      {% else %}
+        {% for item in req.schemes %}
+          {% set s = schemes.get(item.scheme, {}) %}
+          {% if not loop.first %} + {% endif %}
+          <span class="mono">{{ item.scheme }}</span>
+          <span class="muted small">
+            {%- if s.type == "apiKey" %} (API key in {{ s.in }} <span class="mono">{{ s.name }}</span>)
+            {%- elif s.type == "http" %} (HTTP {{ s.scheme }}{{ " " ~ s.bearerFormat if s.bearerFormat }})
+            {%- elif s.type %} ({{ s.type }})
+            {%- else %} (undefined scheme){% endif -%}
+          </span>
+          {% if item.scopes %}<span class="small">scopes: {{ item.scopes | join(", ") }}</span>{% endif %}
+        {% endfor %}
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+{% endif %}

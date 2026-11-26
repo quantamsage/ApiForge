@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}{{ spec.title }} · revision {{ spec.revision }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}">← {{ project.name }}</a> · <a href="/projects/{{ project.id }}/specifications">All revisions</a></p>
+    <h1>{{ model.info.title }} <span class="muted">{{ model.info.version }}</span></h1>
+    <p class="muted">
+      Revision {{ spec.revision }}
+      {% if is_active %}<span class="status status-completed">active</span>{% else %}<span class="status">superseded</span>{% endif %}
+      · OpenAPI {{ spec.version }} · {{ spec.original_filename }} · uploaded {{ spec.created_at | datetime }}
+    </p>
+  </div>
+  <a class="btn btn-primary" href="/projects/{{ project.id }}/endpoints{{ '' if is_active else '?spec=%d' % spec.id }}">Explore endpoints</a>
+</div>
+
+{% if model.warnings %}
+<div class="alert alert-info">
+  <strong>Warnings</strong>
+  <ul class="error-list">{% for w in model.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<div class="stats">
+  <div class="stat"><div class="stat-label">Endpoints</div><div class="stat-value">{{ model.stats.endpoints }}</div></div>
+  <div class="stat"><div class="stat-label">Paths</div><div class="stat-value">{{ model.stats.paths }}</div></div>
+  <div class="stat"><div class="stat-label">Schemas</div><div class="stat-value">{{ model.stats.schemas }}</div></div>
+  <div class="stat"><div class="stat-label">Security schemes</div><div class="stat-value">{{ model.stats.security_schemes }}</div></div>
+</div>
+
+{% if model.info.description %}
+<div class="card"><h2>Description</h2><p class="description">{{ model.info.description }}</p></div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Servers</h2>
+    {% if model.servers %}
+      <ul class="plain-list">
+        {% for s in model.servers %}<li><span class="mono">{{ s.url }}</span>{% if s.description %} <span class="muted small">— {{ s.description }}</span>{% endif %}</li>{% endfor %}
+      </ul>
+      <p class="hint">Tests run against the project base URL (<span class="mono">{{ project.base_url }}</span>), not these servers.</p>
+    {% else %}
+      <p class="muted">No servers declared.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Authentication</h2>
+    {% if model.security_schemes %}
+    <dl class="details">
+      {% for name, s in model.security_schemes.items() %}
+        <dt class="mono">{{ name }}</dt>
+        <dd>
+          {{ s.type }}
+          {% if s.type == "apiKey" %}in {{ s.in }} <span class="mono">{{ s.name }}</span>
+          {% elif s.type == "http" %}{{ s.scheme }}{{ " (" ~ s.bearerFormat ~ ")" if s.bearerFormat }}
+          {% elif s.type == "oauth2" and s.flows %}flows: {{ s.flows.keys() | join(", ") }}
+          {% elif s.type == "openIdConnect" %}<span class="mono">{{ s.openIdConnectUrl }}</span>{% endif %}
+          {% if s.description %}<div class="muted small">{{ s.description }}</div>{% endif %}
+        </dd>
+      {% endfor %}
+    </dl>
+    <p class="small"><strong>Default requirement:</strong></p>
+    {% with requirements = model.global_security, schemes = model.security_schemes %}{% include "specifications/_security.html" %}{% endwith %}
+    {% else %}
+      <p class="muted">No security schemes declared.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Endpoints</h2>
+  {% for group in groups %}
+    <h3 class="group-title">{{ group.name }} {% if group.description %}<span class="muted small">— {{ group.description }}</span>{% endif %}</h3>
+    <ul class="endpoint-list">
+      {% for e in group.endpoints %}
+      <li>
+        <span class="method method-{{ e.method | lower }}">{{ e.method }}</span>
+        <a class="mono" href="/projects/{{ project.id }}/endpoints{{ '' if is_active else '?spec=%d' % spec.id }}#ep-{{ e.index }}">{{ e.path }}</a>
+        {% if e.summary %}<span class="muted">{{ e.summary }}</span>{% endif %}
+        {% if e.deprecated %}<span class="status">deprecated</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">This document defines no endpoints.</p>
+  {% endfor %}
+</div>
+{% endblock %}

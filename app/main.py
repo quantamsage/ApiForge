@@ -19,7 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.core.config import Settings, get_settings
 from app.core.database import create_db_engine, create_session_factory
-from app.routers import dashboard, projects
+from app.routers import dashboard, projects, specifications
 from app.web import render
 
 logger = logging.getLogger(__name__)
@@ -62,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(dashboard.router)
     app.include_router(projects.router)
+    app.include_router(specifications.router)
 
     _register_error_handlers(app)
     return app

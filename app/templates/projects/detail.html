@@ -61,9 +61,22 @@
 </div>
 
 <div class="card">
-  <h2>API specification</h2>
-  {% if counts.specifications %}
-    <p class="muted">{{ counts.specifications }} specification(s) uploaded.</p>
+  <div class="page-header" style="margin-bottom: 12px">
+    <h2>API specification</h2>
+    <div class="actions">
+      {% if active_spec %}<a class="btn btn-primary btn-sm" href="/projects/{{ project.id }}/endpoints">Explore endpoints</a>{% endif %}
+      <a class="btn btn-sm" href="/projects/{{ project.id }}/specifications">{{ "Upload new revision" if active_spec else "Upload specification" }}</a>
+    </div>
+  </div>
+  {% if active_spec %}
+    <dl class="details">
+      <dt>Active</dt>
+      <dd><a href="/projects/{{ project.id }}/specifications/{{ active_spec.id }}">{{ active_spec.title }} {{ active_spec.api_version }}</a>
+          <span class="muted small">revision {{ active_spec.revision }} of {{ counts.specifications }}</span></dd>
+      <dt>OpenAPI</dt><dd>{{ active_spec.version }}</dd>
+      <dt>Endpoints</dt><dd>{{ active_spec.endpoint_count }}</dd>
+      <dt>Uploaded</dt><dd>{{ active_spec.created_at | datetime }}</dd>
+    </dl>
   {% else %}
     <p class="muted">No OpenAPI specification uploaded yet.</p>
   {% endif %}
