@@ -144,3 +144,57 @@ def test_run_history_and_dashboard_stats(db: Session) -> None:
 
 def test_pass_rate_none_without_results(db: Session) -> None:
     assert dashboard_stats(db).pass_rate is None
+
+
+def test_test_case_signature_unique_per_project(db: Session) -> None:
+    project = _project(db)
+    other = _project(db, "Other")
+    db.add_all([_test_case(project, signature="a" * 64), _test_case(other, signature="a" * 64)])
+    db.commit()  # same signature in different projects is fine
+    db.add(_test_case(project, signature="a" * 64, name="dup"))
+    with pytest.raises(IntegrityError):
+        db.commit()
+    db.rollback()
+    # Rows without a signature (created outside the generator) never collide.
+    db.add_all([_test_case(project), _test_case(project)])
+    db.commit()
+
+
+def test_generation_job_links(db: Session) -> None:
+    from app.models import TestGenerationJob
+
+    project, _, _ = _populate(db)
+    spec = project.specifications[0]
+    job = TestGenerationJob(project=project, specification=spec, endpoints=[["GET", "/pets"]], categories=["positive"])
+    case = _test_case(project, name="Generated", generation_source="ai", signature="b" * 64, generation_job=job, specification=spec)
+    db.add_all([job, case])
+    db.commit()
+
+    # Deleting the job or the specification keeps the test case.
+    db.delete(job)
+    db.commit()
+    db.expire_all()
+    assert db.get(TestCase, case.id).generation_job_id is None
+
+    db.delete(spec)
+    db.commit()
+    db.expire_all()
+    assert db.get(TestCase, case.id).specification_id is None
+
+
+def test_deleting_project_removes_generation_jobs(db: Session) -> None:
+    from app.models import TestGenerationJob
+
+    project = _project(db)
+    db.add(TestGenerationJob(project=project, endpoints=[], categories=[]))
+    db.commit()
+    delete_project(db, project)
+    assert db.query(TestGenerationJob).count() == 0
+
+
+def test_generation_job_status_constraint(db: Session) -> None:
+    from app.models import TestGenerationJob
+
+    db.add(TestGenerationJob(project=_project(db), status="exploded", endpoints=[], categories=[]))
+    with pytest.raises(IntegrityError):
+        db.commit()
