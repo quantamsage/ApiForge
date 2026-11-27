@@ -71,7 +71,9 @@ class AllowRule:
             host = entry
         if port is not None and port != -1 and not 1 <= port <= 65535:
             raise ValueError(f"Invalid port in allowed host {entry!r}.")
-        return cls(host=_normalize_host(host), port=port)
+        if not host or host in ("*", "*.") or "/" in host or " " in host:
+            raise ValueError(f"Invalid allowed host {entry!r}.")
+        return cls(host=normalize_host(host), port=port)
 
     def matches(self, host: str, port: int, scheme: str) -> bool:
         if self.host.startswith("*."):
@@ -100,7 +102,7 @@ class ResolvedTarget:
         return self.port == DEFAULT_PORTS[self.scheme]
 
 
-def _normalize_host(host: str) -> str:
+def normalize_host(host: str) -> str:
     host = host.strip().lower().rstrip(".")
     if host.startswith("[") and host.endswith("]"):
         host = host[1:-1]
@@ -204,7 +206,7 @@ class NetworkPolicy:
         if not parts.hostname:
             raise TargetBlockedError("The target URL has no host.")
         try:
-            host = _normalize_host(parts.hostname)
+            host = normalize_host(parts.hostname)
         except ValueError as exc:
             raise TargetBlockedError(str(exc)) from exc
         port = port or DEFAULT_PORTS[scheme]

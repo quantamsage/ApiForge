@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, Float, ForeignKey, String, Text
+from sqlalchemy import JSON, CheckConstraint, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, utcnow
@@ -19,7 +19,11 @@ RESULT_STATUSES = ("PASSED", "FAILED", "ERROR", "SKIPPED")
 class TestResult(Base):
     __tablename__ = "test_results"
     __test__ = False
-    __table_args__ = (CheckConstraint(f"status IN {RESULT_STATUSES}", name="status_valid"),)
+    __table_args__ = (
+        CheckConstraint(f"status IN {RESULT_STATUSES}", name="status_valid"),
+        # A test case is recorded at most once per run.
+        UniqueConstraint("test_run_id", "test_case_id", name="uq_test_results_run_case"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     test_run_id: Mapped[int] = mapped_column(ForeignKey("test_runs.id", ondelete="CASCADE"), index=True)
@@ -28,6 +32,10 @@ class TestResult(Base):
         ForeignKey("test_cases.id", ondelete="SET NULL"), index=True
     )
     status: Mapped[str] = mapped_column(String(10))
+    # Snapshot of what was run, kept even if the test case is later edited or deleted.
+    test_name: Mapped[str | None] = mapped_column(String(200))
+    http_method: Mapped[str | None] = mapped_column(String(10))
+    endpoint_path: Mapped[str | None] = mapped_column(String(2048))
     # Redacted request/response snapshots.
     request_details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     response_details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

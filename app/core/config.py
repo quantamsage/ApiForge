@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,12 +33,27 @@ class Settings(BaseSettings):
     max_response_size_bytes: int = Field(default=1024 * 1024, gt=0)
     max_upload_size_mb: int = Field(default=5, gt=0, le=50)
     worker_concurrency: int = Field(default=2, ge=1, le=16)
+    max_redirects: int = Field(default=5, ge=0, le=10)
+    run_max_tests: int = Field(default=500, ge=1, le=5000)
 
     # Comma-separated host patterns; use the `allowed_hosts` property for the parsed list.
     allowed_target_hosts: str = ""
     allow_private_network_targets: bool = False
 
     session_https_only: bool = False
+
+    @field_validator("allowed_target_hosts")
+    @classmethod
+    def _valid_target_hosts(cls, value: str) -> str:
+        from app.services.network_guard import AllowRule  # local import: keeps config import-light
+
+        for entry in value.split(","):
+            if entry.strip():
+                try:
+                    AllowRule.parse(entry)
+                except ValueError as exc:
+                    raise ValueError(f"ALLOWED_TARGET_HOSTS entry {entry.strip()!r} is invalid: {exc}") from exc
+        return value
 
     @property
     def allowed_hosts(self) -> list[str]:
