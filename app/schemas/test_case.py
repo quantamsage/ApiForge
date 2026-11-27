@@ -388,7 +388,11 @@ class AIGeneratedTest(BaseModel):
                 try:
                     value = json.loads(condition.value_json)
                 except json.JSONDecodeError as exc:
-                    raise ValueError(f"Condition {condition.type!r} has a value that is not valid JSON.") from exc
+                    # A bare type name or regex is unambiguous text; accept it as a string.
+                    # json_path_equals must be real JSON, since "1" and 1 differ.
+                    if condition.type not in ("json_path_type", "json_path_matches"):
+                        raise ValueError(f"Condition {condition.type!r} has a value that is not valid JSON.") from exc
+                    value = condition.value_json.strip()
             conditions.append({"type": condition.type, "path": condition.path, "value": value})
 
         try:

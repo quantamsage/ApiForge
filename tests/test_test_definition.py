@@ -246,3 +246,17 @@ def test_matches_response_schema_requires_documented_schema(model: dict[str, Any
     assert validate_against_spec(definition(expected_conditions=cond), model, None) == []
     errors = validate_against_spec(definition(expected_conditions=cond, expected_status_codes=[418]), model, None)
     assert any("documented JSON response schema" in e for e in errors)
+
+
+def test_ai_condition_values_plain_text_accepted_where_unambiguous() -> None:
+    conditions = [
+        {"type": "json_path_type", "path": "$.name", "value_json": "string"},
+        {"type": "json_path_type", "path": "$.id", "value_json": '"integer"'},
+        {"type": "json_path_matches", "path": "$.tag", "value_json": "^[a-z]+$"},
+        {"type": "json_array_min_length", "path": "$", "value_json": "1"},
+    ]
+    d = AIGeneratedTest(**ai_test(expected_conditions=conditions)).to_definition()
+    assert [c.value for c in d.expected_conditions] == ["string", "integer", "^[a-z]+$", 1]
+    with pytest.raises(ValueError, match="not valid JSON"):
+        AIGeneratedTest(**ai_test(expected_conditions=[
+            {"type": "json_path_equals", "path": "$.name", "value_json": "Rex"}])).to_definition()
