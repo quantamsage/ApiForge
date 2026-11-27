@@ -9,6 +9,7 @@ from app.core.config import Settings
 from app.core.database import session_scope
 from app.core.security import SecretBox
 from app.models import Project
+from app.services.ai_service import AIProvider
 from app.services.project_service import SecretBoxFactory, get_project
 
 
@@ -29,3 +30,8 @@ def get_project_or_404(project_id: int, db: Session = Depends(get_db)) -> Projec
     if project is None:
         raise HTTPException(status_code=404)
     return project
+
+
+def get_ai_provider(request: Request) -> AIProvider | None:
+    """The configured AI provider, or None when no API key is set."""
+    return request.app.state.ai_provider

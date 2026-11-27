@@ -161,3 +161,17 @@ pre.schema { margin: 6px 0 0; padding: 10px 12px; background: #f6f8fa; border: 1
 details.schema-toggle > summary { cursor: pointer; font-size: .85rem; color: var(--primary); }
 .media-type { font-family: var(--mono); font-size: .8rem; color: var(--muted); }
 td.wrap { white-space: normal; }
+
+/* Test cases */
+.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }
+.check input { width: auto; margin: 0; }
+.endpoint-picker { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 4px; }
+.bulk-actions { margin-bottom: 10px; }
+td.wrap { white-space: normal; min-width: 220px; }
+.tag { display: inline-block; font-size: .7rem; font-weight: 600; padding: 0 6px; border-radius: 4px; background: var(--info-bg); color: var(--primary-hover); margin-left: 4px; }
+.review { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .75rem; font-weight: 600; }
+.review-pending { background: var(--error-bg); color: var(--error); }
+.review-approved { background: var(--pass-bg); color: var(--pass); }
+.review-rejected { background: #eef0f3; color: #475467; text-decoration: line-through; }
+input[type="number"] { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; width: 120px; }
+details.card > summary { cursor: pointer; }

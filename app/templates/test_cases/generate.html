@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Generate tests · {{ project.name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}">← {{ project.name }}</a></p>
+    <h1>Generate test cases</h1>
+    <p class="muted">Claude proposes test scenarios from the active specification. Every proposal is validated, and nothing runs until you approve it.</p>
+  </div>
+  <a class="btn" href="/projects/{{ project.id }}/test-cases">Test cases</a>
+</div>
+
+{% for e in errors %}<div class="alert alert-error">{{ e }}</div>{% endfor %}
+
+{% if not ai_configured %}
+<div class="alert alert-info">
+  AI test generation is not configured. Set <span class="mono">ANTHROPIC_API_KEY</span> in the environment (or <span class="mono">.env</span>) and restart ApiForge.
+  You can still review, edit and approve existing test cases.
+</div>
+{% endif %}
+
+{% if running_job %}
+<div class="alert alert-info">
+  A generation job is in progress: <a href="/projects/{{ project.id }}/generation-jobs/{{ running_job.id }}">view progress</a>.
+</div>
+{% endif %}
+
+{% if not spec %}
+<div class="card empty-state">
+  <p class="muted">Upload an OpenAPI specification first.</p>
+  <a class="btn btn-primary" href="/projects/{{ project.id }}/specifications">Upload specification</a>
+</div>
+{% else %}
+<form method="post" action="/projects/{{ project.id }}/test-cases/generate" class="stack">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="card">
+    <h2>Endpoints</h2>
+    <p class="muted small">
+      From {{ spec.title }} {{ spec.api_version }} (revision {{ spec.revision }}).
+      Up to {{ max_endpoints }} per job, sent to Claude {{ batch_size }} at a time.
+    </p>
+    <p class="small"><label class="check"><input type="checkbox" id="select-all"> Select all</label></p>
+    {% for group in groups %}
+      <h3 class="group-title">{{ group.name }}</h3>
+      <ul class="endpoint-picker">
+        {% for e in group.endpoints %}
+        {% set key = e.method ~ " " ~ e.path %}
+        <li>
+          <label class="check">
+            <input type="checkbox" name="endpoints" value="{{ key }}" class="endpoint-box" {{ "checked" if key in selected }}>
+            <span class="method method-{{ e.method | lower }}">{{ e.method }}</span>
+            <span class="mono">{{ e.path }}</span>
+            {% if e.summary %}<span class="muted small">{{ e.summary }}</span>{% endif %}
+          </label>
+        </li>
+        {% endfor %}
+      </ul>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h2>Options</h2>
+    <fieldset>
+      <legend>Categories</legend>
+      {% for c in all_categories %}
+      <label class="check"><input type="checkbox" name="categories" value="{{ c }}" {{ "checked" if c in categories }}> {{ c | replace("_", " ") }}</label>
+      {% endfor %}
+    </fieldset>
+    <label>Maximum tests per endpoint
+      <input type="number" name="per_endpoint" value="{{ per_endpoint }}" min="1" max="{{ max_per_endpoint }}" required>
+    </label>
+  </div>
+
+  <div class="actions">
+    <button type="submit" class="btn btn-primary" {{ "disabled" if not ai_configured or running_job }}>Generate tests</button>
+    <span class="muted small">Generation runs in the background; you can follow its progress.</span>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/select-all.js') }}"></script>
+{% endblock %}

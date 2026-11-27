@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ test.name }} · {{ project.name }}{% endblock %}
+{% block content %}
+{% set request_config = test.request_configuration %}
+{% set expected = test.expected_results %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}/test-cases">← Test cases</a></p>
+    <h1>{{ test.name }}</h1>
+    <p class="muted">
+      <span class="method method-{{ test.http_method | lower }}">{{ test.http_method }}</span>
+      <span class="mono">{{ test.endpoint_path }}</span>
+      · {{ test.category | replace("_", " ") }}
+      · {{ "AI-generated" if test.generation_source == "ai" else "manual" }}
+      · <span class="review review-{{ test.review_status }}">{{ test.review_status }}</span>
+    </p>
+  </div>
+  <form method="post" action="/projects/{{ project.id }}/test-cases/{{ test.id }}/review" class="actions">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if test.review_status != "approved" %}<button type="submit" name="action" value="approve" class="btn btn-primary">Approve</button>{% endif %}
+    {% if test.review_status != "rejected" %}<button type="submit" name="action" value="reject" class="btn btn-danger">Reject</button>{% endif %}
+    {% if test.review_status != "pending" %}<button type="submit" name="action" value="reset" class="btn">Back to pending</button>{% endif %}
+  </form>
+</div>
+
+{% for e in errors %}<div class="alert alert-error">{{ e }}</div>{% endfor %}
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Request</h2>
+    <dl class="details">
+      <dt>Authentication</dt><dd>{{ "project credentials applied" if request_config.use_auth else "sent without credentials" }}</dd>
+      {% if request_config.path_params %}<dt>Path</dt><dd class="mono">{% for p in request_config.path_params %}{{ p.name }} = {{ p.value }}<br>{% endfor %}</dd>{% endif %}
+      {% if request_config.query_params %}<dt>Query</dt><dd class="mono">{% for p in request_config.query_params %}{{ p.name }} = {{ p.value }}<br>{% endfor %}</dd>{% endif %}
+      {% if request_config.headers %}<dt>Headers</dt><dd class="mono">{% for h in request_config.headers %}{{ h.name }}: {{ h.value }}<br>{% endfor %}</dd>{% endif %}
+      <dt>Body</dt>
+      <dd>
+        {% if request_config.body %}
+          <span class="media-type">{{ request_config.body.content_type }}</span> ({{ request_config.body.kind }})
+          <pre class="schema">{% if request_config.body.kind == "json" %}{{ request_config.body.json_value | pretty_json }}{% else %}{{ request_config.body.raw_text }}{% endif %}</pre>
+        {% else %}<span class="muted">none</span>{% endif %}
+      </dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h2>Expected result</h2>
+    <dl class="details">
+      <dt>Status</dt><dd class="mono">{{ expected.status_codes | join(", ") }}</dd>
+      <dt>Conditions</dt>
+      <dd>
+        {% if expected.conditions %}
+        <ul class="plain-list">
+          {% for c in expected.conditions %}
+          <li><span class="mono">{{ c.type }}</span>{% if c.path %} <span class="mono">{{ c.path }}</span>{% endif %}{% if c.value is not none %} → <span class="mono">{{ c.value | tojson }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% else %}<span class="muted">status code only</span>{% endif %}
+      </dd>
+    </dl>
+  </div>
+</div>
+
+{% if test.description or test.generation_reason %}
+<div class="card">
+  {% if test.description %}<p class="description">{{ test.description }}</p>{% endif %}
+  {% if test.generation_reason %}<p class="muted small">Why: {{ test.generation_reason }}</p>{% endif %}
+</div>
+{% endif %}
+
+<details class="card" {{ "open" if errors }}>
+  <summary><strong>Edit test case</strong></summary>
+  <p class="muted small">Edits are validated exactly like AI-generated tests, against the active specification. The endpoint and method are fixed.</p>
+  <form method="post" action="/projects/{{ project.id }}/test-cases/{{ test.id }}/edit" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Name <input type="text" name="name" value="{{ values.name }}" maxlength="200" required></label>
+    <label>Description <textarea name="description" rows="2" maxlength="2000">{{ values.description }}</textarea></label>
+    <label>Category
+      <select name="category">
+        {% for c in all_categories %}<option value="{{ c }}" {{ "selected" if values.category == c }}>{{ c | replace("_", " ") }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Reason <input type="text" name="reason" value="{{ values.reason }}" maxlength="1000"></label>
+    <label class="check"><input type="checkbox" name="use_auth" {{ "checked" if values.use_auth == "on" }}> Send the project's credentials with this request</label>
+    <label>Path parameters <span class="hint">one per line: name=value</span>
+      <textarea name="path_params" rows="2" class="mono">{{ values.path_params }}</textarea></label>
+    <label>Query parameters <span class="hint">one per line: name=value</span>
+      <textarea name="query_params" rows="2" class="mono">{{ values.query_params }}</textarea></label>
+    <label>Headers <span class="hint">one per line: Name: value (no credentials)</span>
+      <textarea name="headers" rows="2" class="mono">{{ values.headers }}</textarea></label>
+    <label>Body type
+      <select name="body_kind">
+        {% for k in ["none", "json", "raw"] %}<option value="{{ k }}" {{ "selected" if values.body_kind == k }}>{{ k }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Body <span class="hint">JSON for "json"; exact text for "raw" (e.g. deliberately malformed)</span>
+      <textarea name="body_text" rows="5" class="mono">{{ values.body_text }}</textarea></label>
+    <label>Content type <input type="text" name="content_type" value="{{ values.content_type }}" placeholder="application/json"></label>
+    <label>Expected status codes <span class="hint">comma-separated</span>
+      <input type="text" name="expected_status_codes" value="{{ values.expected_status_codes }}" required></label>
+    <label>Expected conditions <span class="hint">JSON list; types: {{ condition_types | join(", ") }}</span>
+      <textarea name="expected_conditions" rows="6" class="mono">{{ values.expected_conditions }}</textarea></label>
+    <div class="actions"><button type="submit" class="btn btn-primary">Save changes</button></div>
+  </form>
+</details>
+{% endblock %}

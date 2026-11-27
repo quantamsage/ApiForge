@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Generation job #{{ job.id }} · {{ project.name }}{% endblock %}
+{% block head %}{% if not job.finished %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}/test-cases">← Test cases</a></p>
+    <h1>Generation job #{{ job.id }}</h1>
+    <p class="muted">
+      <span class="status status-{{ job.status }}">{{ job.status }}</span>
+      · {{ job.endpoints | length }} endpoint(s) · {{ job.categories | join(", ") | replace("_", " ") }}
+      · up to {{ job.max_tests_per_endpoint }} per endpoint
+    </p>
+  </div>
+  {% if job.tests_created %}
+  <a class="btn btn-primary" href="/projects/{{ project.id }}/test-cases?job={{ job.id }}">Review {{ job.tests_created }} new test(s)</a>
+  {% endif %}
+</div>
+
+{% if not job.finished %}
+<div class="alert alert-info">Generating… batch {{ job.batches_done }} of {{ job.batches_total }} done. This page refreshes automatically.</div>
+{% endif %}
+{% if job.error_message %}<div class="alert alert-error">{{ job.error_message }}</div>{% endif %}
+
+<div class="stats">
+  <div class="stat"><div class="stat-label">Batches</div><div class="stat-value">{{ job.batches_done }} / {{ job.batches_total }}</div></div>
+  <div class="stat"><div class="stat-label">Tests created</div><div class="stat-value text-pass">{{ job.tests_created }}</div></div>
+  <div class="stat"><div class="stat-label">Rejected</div><div class="stat-value text-fail">{{ job.tests_rejected }}</div></div>
+  <div class="stat"><div class="stat-label">Duplicates</div><div class="stat-value">{{ job.tests_duplicate }}</div></div>
+</div>
+
+<div class="card">
+  <dl class="details">
+    <dt>Started</dt><dd>{{ job.started_at | datetime }}</dd>
+    <dt>Completed</dt><dd>{{ job.completed_at | datetime }}</dd>
+  </dl>
+</div>
+
+{% for entry in job.report %}
+<div class="card">
+  <div class="page-header" style="margin-bottom: 8px">
+    <h2>Batch {{ entry.batch }}</h2>
+    <span class="status status-{{ 'completed' if entry.status == 'ok' else ('failed' if entry.status == 'error' else 'pending') }}">{{ entry.status }}</span>
+  </div>
+  <p class="small">
+    {% for key in entry.endpoints %}<span class="mono">{{ key }}</span>{{ ", " if not loop.last }}{% endfor %}
+  </p>
+  {% if entry.error %}<div class="alert alert-error">{{ entry.error }}</div>{% endif %}
+  {% if entry.status == "ok" %}
+    <p>{{ entry.created }} created · {{ entry.rejected | length }} rejected · {{ entry.duplicates | length }} duplicate(s)</p>
+  {% endif %}
+  {% if entry.notes %}<p class="muted small">Notes from the AI: {{ entry.notes }}</p>{% endif %}
+  {% if entry.rejected %}
+  <details>
+    <summary>Rejected tests and reasons</summary>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Test</th><th>Endpoint</th><th>Reason</th></tr></thead>
+        <tbody>
+          {% for r in entry.rejected %}
+          <tr><td>{{ r.name }}</td><td class="mono">{{ r.endpoint }}</td><td class="wrap">{{ r.reason }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endif %}
+  {% if entry.duplicates %}
+  <details>
+    <summary>Duplicates skipped</summary>
+    <ul class="plain-list small">
+      {% for d in entry.duplicates %}<li>{{ d.name }} <span class="mono muted">{{ d.endpoint }}</span></li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</div>
+{% else %}
+  {% if job.finished %}<p class="muted">No batches were processed.</p>{% endif %}
+{% endfor %}
+{% endblock %}

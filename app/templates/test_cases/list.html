@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Test cases · {{ project.name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}">← {{ project.name }}</a></p>
+    <h1>Test cases</h1>
+    <p class="muted">
+      {{ counts.pending }} pending review · {{ counts.approved }} approved · {{ counts.rejected }} rejected.
+      Only approved tests will be executed.
+    </p>
+  </div>
+  <a class="btn btn-primary" href="/projects/{{ project.id }}/test-cases/generate">Generate with AI</a>
+</div>
+
+<form method="get" class="filters card">
+  <label>Status
+    <select name="status">
+      <option value="">Any</option>
+      {% for s in ["pending", "approved", "rejected"] %}<option value="{{ s }}" {{ "selected" if filters.status == s }}>{{ s }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Category
+    <select name="category">
+      <option value="">Any</option>
+      {% for c in all_categories %}<option value="{{ c }}" {{ "selected" if filters.category == c }}>{{ c | replace("_", " ") }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Endpoint
+    <select name="endpoint">
+      <option value="">Any</option>
+      {% for e in endpoints %}<option value="{{ e }}" {{ "selected" if filters.endpoint == e }}>{{ e }}</option>{% endfor %}
+    </select>
+  </label>
+  {% if filters.job %}<input type="hidden" name="job" value="{{ filters.job }}">{% endif %}
+  <div class="actions">
+    <button type="submit" class="btn btn-sm">Filter</button>
+    <a class="btn btn-sm" href="/projects/{{ project.id }}/test-cases">Clear</a>
+  </div>
+</form>
+{% if filters.job %}<p class="small">Showing tests from <a href="/projects/{{ project.id }}/generation-jobs/{{ filters.job }}">generation job #{{ filters.job }}</a>.</p>{% endif %}
+
+{% if tests %}
+<form method="post" action="/projects/{{ project.id }}/test-cases/bulk-review">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="return_to" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
+  <div class="actions bulk-actions">
+    <label class="check small"><input type="checkbox" id="select-all-tests"> Select all ({{ tests | length }})</label>
+    <button type="submit" name="action" value="approve" class="btn btn-sm">Approve selected</button>
+    <button type="submit" name="action" value="reject" class="btn btn-sm btn-danger">Reject selected</button>
+    <button type="submit" name="action" value="reset" class="btn btn-sm">Back to pending</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th></th><th>Test</th><th>Endpoint</th><th>Category</th><th>Expects</th><th>Review</th></tr>
+      </thead>
+      <tbody>
+        {% for t in tests %}
+        <tr>
+          <td><input type="checkbox" name="ids" value="{{ t.id }}" class="test-box" aria-label="Select {{ t.name }}"></td>
+          <td class="wrap"><a href="/projects/{{ project.id }}/test-cases/{{ t.id }}">{{ t.name }}</a>
+            {% if t.generation_source == "ai" %}<span class="tag">AI</span>{% endif %}</td>
+          <td><span class="method method-{{ t.http_method | lower }}">{{ t.http_method }}</span> <span class="mono">{{ t.endpoint_path }}</span></td>
+          <td>{{ t.category | replace("_", " ") }}</td>
+          <td class="mono">{{ t.expected_results.status_codes | join(", ") }}</td>
+          <td><span class="review review-{{ t.review_status }}">{{ t.review_status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</form>
+{% else %}
+<div class="card empty-state">
+  <p class="muted">No test cases{{ " match these filters" if filters.status or filters.category or filters.endpoint or filters.job }}.</p>
+  <a class="btn btn-primary" href="/projects/{{ project.id }}/test-cases/generate">Generate with AI</a>
+</div>
+{% endif %}
+
+{% if jobs %}
+<div class="card">
+  <h2>Recent generation jobs</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Job</th><th>Status</th><th class="num">Endpoints</th><th class="num">Created</th><th class="num">Rejected</th><th class="num">Duplicates</th><th>Started</th></tr></thead>
+      <tbody>
+        {% for j in jobs %}
+        <tr>
+          <td><a href="/projects/{{ project.id }}/generation-jobs/{{ j.id }}">#{{ j.id }}</a></td>
+          <td><span class="status status-{{ j.status }}">{{ j.status }}</span></td>
+          <td class="num">{{ j.endpoints | length }}</td>
+          <td class="num">{{ j.tests_created }}</td>
+          <td class="num">{{ j.tests_rejected }}</td>
+          <td class="num">{{ j.tests_duplicate }}</td>
+          <td class="muted">{{ j.created_at | datetime }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/select-all.js') }}"></script>
+{% endblock %}

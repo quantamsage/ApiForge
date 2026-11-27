@@ -83,6 +83,21 @@
 </div>
 
 <div class="card">
+  <div class="page-header" style="margin-bottom: 12px">
+    <h2>Test cases</h2>
+    <div class="actions">
+      {% if active_spec %}<a class="btn btn-primary btn-sm" href="/projects/{{ project.id }}/test-cases/generate">Generate with AI</a>{% endif %}
+      <a class="btn btn-sm" href="/projects/{{ project.id }}/test-cases">Review test cases</a>
+    </div>
+  </div>
+  {% if counts.test_cases %}
+    <p>{{ counts.test_cases }} test case(s). Only approved tests are executed.</p>
+  {% else %}
+    <p class="muted">No test cases yet.{% if not active_spec %} Upload a specification to generate them.{% endif %}</p>
+  {% endif %}
+</div>
+
+<div class="card">
   <h2>Test runs</h2>
   {% if runs %}
     {% with show_project = false %}{% include "_runs_table.html" %}{% endwith %}
