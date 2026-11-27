@@ -16,7 +16,18 @@ class Settings(BaseSettings):
     encryption_key: SecretStr = SecretStr("")
 
     anthropic_api_key: SecretStr = SecretStr("")
-    anthropic_model: str = "claude-sonnet-5-5"
+    anthropic_model: str = "claude-opus-5-5"
+    # How much the model reasons before answering: low, medium, high, xhigh or max.
+    ai_effort: str = Field(default="high", pattern="^(low|medium|high|xhigh|max)$")
+    ai_max_tokens: int = Field(default=16000, ge=1024, le=64000)
+    ai_timeout_seconds: float = Field(default=180.0, gt=0, le=900)
+
+    # Test generation limits. Endpoints are sent to the AI in small batches so a
+    # large specification never goes out in a single request.
+    generation_endpoints_per_batch: int = Field(default=4, ge=1, le=20)
+    generation_max_tests_per_endpoint: int = Field(default=8, ge=1, le=30)
+    generation_max_endpoints_per_job: int = Field(default=60, ge=1, le=500)
+    generation_max_tests_per_job: int = Field(default=300, ge=1, le=2000)
 
     request_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
     max_response_size_bytes: int = Field(default=1024 * 1024, gt=0)
@@ -32,6 +43,10 @@ class Settings(BaseSettings):
     @property
     def allowed_hosts(self) -> list[str]:
         return [h.strip().lower() for h in self.allowed_target_hosts.split(",") if h.strip()]
+
+    @property
+    def ai_configured(self) -> bool:
+        return bool(self.anthropic_api_key.get_secret_value().strip())
 
     @property
     def max_upload_size_bytes(self) -> int:

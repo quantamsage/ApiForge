@@ -40,6 +40,8 @@ def settings(database_url: str) -> Settings:
         database_url=database_url,
         secret_key="test-secret-key",
         encryption_key=Fernet.generate_key().decode(),
+        # Never pick up a real key from the environment: tests must not call the API.
+        anthropic_api_key="",
     )
 
 
