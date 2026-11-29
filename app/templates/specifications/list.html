@@ -25,7 +25,7 @@
       <span class="hint">.json, .yaml or .yml, up to {{ max_size_mb }} MB. Only local references (#/...) are supported; external files and URLs are never fetched.</span>
     </label>
     <div class="actions">
-      <button type="submit" class="btn btn-primary" id="spec-upload-button">Upload and validate</button>
+      <button type="submit" class="btn btn-primary" id="spec-upload-button" data-busy-label="Validating…">Upload and validate</button>
     </div>
   </form>
 </div>
@@ -63,12 +63,4 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
-<script>
-  document.getElementById("spec-upload").addEventListener("submit", function () {
-    var button = document.getElementById("spec-upload-button");
-    button.disabled = true;
-    button.textContent = "Validating…";
-  });
-</script>
-{% endblock %}
+

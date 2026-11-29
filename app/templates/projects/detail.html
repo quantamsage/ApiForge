@@ -10,7 +10,7 @@
   <div class="actions">
     <a class="btn" href="/projects/{{ project.id }}/edit">Edit</a>
     <form method="post" action="/projects/{{ project.id }}/delete" class="inline-form"
-          onsubmit="return confirm('Delete this project and all of its specifications, test cases and test runs? This cannot be undone.');">
+          data-confirm="Delete this project and all of its specifications, test cases and test runs? This cannot be undone.">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit" class="btn btn-danger">Delete</button>
     </form>
@@ -61,7 +61,7 @@
 </div>
 
 <div class="card">
-  <div class="page-header" style="margin-bottom: 12px">
+  <div class="page-header compact">
     <h2>API specification</h2>
     <div class="actions">
       {% if active_spec %}<a class="btn btn-primary btn-sm" href="/projects/{{ project.id }}/endpoints">Explore endpoints</a>{% endif %}
@@ -83,7 +83,7 @@
 </div>
 
 <div class="card">
-  <div class="page-header" style="margin-bottom: 12px">
+  <div class="page-header compact">
     <h2>Test cases</h2>
     <div class="actions">
       {% if active_spec %}<a class="btn btn-primary btn-sm" href="/projects/{{ project.id }}/test-cases/generate">Generate with AI</a>{% endif %}
@@ -98,7 +98,7 @@
 </div>
 
 <div class="card">
-  <div class="page-header" style="margin-bottom: 12px">
+  <div class="page-header compact">
     <h2>Test runs</h2>
     <div class="actions">
       <a class="btn btn-primary btn-sm" href="/projects/{{ project.id }}/runs/new">Run tests</a>

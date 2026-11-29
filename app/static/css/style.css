@@ -57,6 +57,9 @@ main.container { padding-top: 24px; padding-bottom: 48px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 20px; }
 .form-card { max-width: 640px; }
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.page-header.compact { margin-bottom: 12px; }
+.page-header.compact-sm { margin-bottom: 8px; }
+.filters label.fixed { flex: 0 0 auto; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 20px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
 .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
@@ -182,9 +185,11 @@ pre.code { margin: 0; padding: 10px 12px; background: #f6f8fa; border: 1px solid
   font-family: var(--mono); font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
 p.wrap, li.wrap, td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .status-SKIPPED, .status-cancelled { background: #eef0f3; color: #475467; }
-.progress { height: 8px; background: var(--info-bg); border-radius: 999px; overflow: hidden; margin: -6px 0 20px; }
-.progress-bar { height: 100%; background: var(--primary); transition: width .3s; }
-@media (prefers-reduced-motion: reduce) { .progress-bar { transition: none; } }
+progress.progress { display: block; width: 100%; height: 8px; margin: -6px 0 20px; border: 0; border-radius: 999px;
+  overflow: hidden; background: var(--info-bg); color: var(--primary); appearance: none; -webkit-appearance: none; }
+progress.progress::-webkit-progress-bar { background: var(--info-bg); }
+progress.progress::-webkit-progress-value { background: var(--primary); }
+progress.progress::-moz-progress-bar { background: var(--primary); }
 button[disabled] { opacity: .5; cursor: not-allowed; }
 
 /* Dashboard and history (Phase 5) */
@@ -193,8 +198,11 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
 .status-INCOMPLETE { background: var(--error-bg); color: var(--error); }
 .trend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .trend-row { display: grid; grid-template-columns: 56px 1fr 120px; gap: 10px; align-items: center; }
-.trend-track { height: 12px; background: var(--fail-bg); border-radius: 3px; overflow: hidden; }
-.trend-bar { display: block; height: 100%; background: var(--pass); }
+meter.trend-meter { display: block; width: 100%; height: 12px; border: 0; border-radius: 3px; background: var(--fail-bg);
+  appearance: none; -webkit-appearance: none; }
+meter.trend-meter::-webkit-meter-bar { background: var(--fail-bg); border: 0; border-radius: 3px; height: 12px; }
+meter.trend-meter::-webkit-meter-optimum-value { background: var(--pass); border-radius: 3px; }
+meter.trend-meter::-moz-meter-bar { background: var(--pass); }
 .trend-value { font-variant-numeric: tabular-nums; font-size: .88rem; }
 .pagination { display: flex; gap: 16px; align-items: center; justify-content: center; margin-top: 12px; }
 .block-header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 14px 0 6px; }

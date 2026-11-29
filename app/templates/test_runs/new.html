@@ -31,9 +31,9 @@
 {% if tests %}
 <form method="post" action="/projects/{{ project.id }}/runs" class="card">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <div class="page-header" style="margin-bottom: 12px">
+  <div class="page-header compact">
     <h2>Approved tests ({{ tests | length }})</h2>
-    <button type="submit" class="btn btn-primary" {{ "disabled" if target_problem or running or not spec }}>Run selected tests</button>
+    <button type="submit" class="btn btn-primary" data-busy-label="Starting…" {{ "disabled" if target_problem or running or not spec }}>Run selected tests</button>
   </div>
   <div class="table-wrap">
     <table>

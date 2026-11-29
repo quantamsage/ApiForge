@@ -81,18 +81,4 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
-<script>
-  // Show only the credential fields for the selected authentication type.
-  (function () {
-    var select = document.getElementById("auth_type");
-    function update() {
-      document.querySelectorAll(".auth-fields").forEach(function (el) {
-        el.hidden = el.dataset.auth !== select.value;
-      });
-    }
-    select.addEventListener("change", update);
-    update();
-  })();
-</script>
-{% endblock %}
+

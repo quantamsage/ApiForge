@@ -14,9 +14,7 @@
 
 {% if not run.finished %}
 <div class="alert alert-info">Running… {{ run.completed_tests }} of {{ run.total_tests }} test(s) done. This page refreshes automatically.</div>
-<div class="progress" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ run.progress_percent }}">
-  <div class="progress-bar" style="width: {{ run.progress_percent }}%"></div>
-</div>
+<progress class="progress" aria-label="Run progress" max="100" value="{{ run.progress_percent }}">{{ run.progress_percent }}%</progress>
 {% endif %}
 {% if run.error_message %}<div class="alert alert-error">{{ run.error_message }}</div>{% endif %}
 
@@ -37,7 +35,7 @@
 </div>
 
 <div class="card">
-  <div class="page-header" style="margin-bottom: 12px">
+  <div class="page-header compact">
     <h2>Results</h2>
     <nav class="actions small" aria-label="Filter results">
       {% for value, label in [("", "All"), ("FAILED", "Failed"), ("ERROR", "Errors"), ("SKIPPED", "Skipped"), ("PASSED", "Passed")] %}

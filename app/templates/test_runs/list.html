@@ -17,7 +17,7 @@
     {% for point in trend %}
     <li class="trend-row">
       <a class="trend-label mono" href="/projects/{{ project.id }}/runs/{{ point.id }}">#{{ point.id }}</a>
-      <span class="trend-track" aria-hidden="true"><span class="trend-bar" style="width: {{ point.pass_rate }}%"></span></span>
+      <meter class="trend-meter" aria-hidden="true" min="0" max="100" value="{{ point.pass_rate }}">{{ point.pass_rate }}%</meter>
       <span class="trend-value">{{ "%.1f%%" | format(point.pass_rate) }} <span class="muted small">({{ point.passed }}/{{ point.executed }})</span></span>
     </li>
     {% endfor %}
@@ -26,7 +26,7 @@
 {% endif %}
 
 <div class="card">
-  <div class="page-header" style="margin-bottom: 12px">
+  <div class="page-header compact">
     <h2>Runs <span class="muted small">({{ history.total }})</span></h2>
     <nav class="actions small" aria-label="Filter runs by outcome">
       {% for value, label in [("", "All"), ("FAILED", "Failed"), ("PASSED", "Passed"), ("INCOMPLETE", "Incomplete"), ("RUNNING", "Running"), ("SKIPPED", "Nothing executed")] %}

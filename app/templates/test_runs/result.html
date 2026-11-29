@@ -125,19 +125,19 @@
 <p class="small muted">Credentials, cookies and secret-looking values are redacted before results are stored, and again before they are shown.</p>
 
 <div class="card" id="analysis">
-  <div class="page-header" style="margin-bottom: 8px">
+  <div class="page-header compact-sm">
     <h2>AI failure analysis</h2>
     {% if not analysis_blocked and ai_configured %}
       {% if not analyses %}
       <form method="post" action="/projects/{{ project.id }}/runs/{{ run.id }}/results/{{ result.id }}/analyze" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button type="submit" class="btn btn-primary btn-sm">Analyze with AI</button>
+        <button type="submit" class="btn btn-primary btn-sm" data-busy-label="Analyzing… (this can take a minute)">Analyze with AI</button>
       </form>
       {% elif analyses | length < analysis_cap %}
       <form method="post" action="/projects/{{ project.id }}/runs/{{ run.id }}/results/{{ result.id }}/analyze" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="reanalyze" value="1">
-        <button type="submit" class="btn btn-sm">Re-analyze ({{ analysis_cap - analyses | length }} left)</button>
+        <button type="submit" class="btn btn-sm" data-busy-label="Analyzing…">Re-analyze ({{ analysis_cap - analyses | length }} left)</button>
       </form>
       {% endif %}
     {% endif %}

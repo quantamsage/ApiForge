@@ -73,7 +73,7 @@
   </div>
 
   <div class="actions">
-    <button type="submit" class="btn btn-primary" {{ "disabled" if not ai_configured or running_job }}>Generate tests</button>
+    <button type="submit" class="btn btn-primary" data-busy-label="Starting…" {{ "disabled" if not ai_configured or running_job }}>Generate tests</button>
     <span class="muted small">Generation runs in the background; you can follow its progress.</span>
   </div>
 </form>

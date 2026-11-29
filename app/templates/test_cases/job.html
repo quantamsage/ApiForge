@@ -38,7 +38,7 @@
 
 {% for entry in job.report %}
 <div class="card">
-  <div class="page-header" style="margin-bottom: 8px">
+  <div class="page-header compact-sm">
     <h2>Batch {{ entry.batch }}</h2>
     <span class="status status-{{ 'completed' if entry.status == 'ok' else ('failed' if entry.status == 'error' else 'pending') }}">{{ entry.status }}</span>
   </div>
