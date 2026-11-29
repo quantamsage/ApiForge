@@ -19,12 +19,12 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.core.config import Settings, get_settings
 from app.core.database import create_db_engine, create_session_factory
-from app.core.http_headers import SecurityHeadersMiddleware
+from app.core.http_headers import SecurityHeadersMiddleware, security_header_items
 from app.routers import dashboard, projects, specifications, test_cases, test_runs
 from app.services.ai_service import build_provider
 from app.services.test_generator import mark_interrupted_jobs
 from app.services.test_runner import mark_interrupted_runs
-from app.web import render
+from app.web import render, templates
 
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
@@ -102,3 +102,20 @@ def _register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> HTMLResponse:
         return error_page(request, exc.status_code, exc.detail)
+
+    @app.exception_handler(Exception)
+    async def server_error(request: Request, exc: Exception) -> HTMLResponse:
+        # Runs outside the session middleware, so the page is rendered without
+        # session data. Details go to the server log only, never to the browser.
+        logger.error("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+        response = templates.TemplateResponse(
+            request,
+            "error.html",
+            {"status_code": 500, "message": "Something went wrong on our side. The error was logged; please try again.",
+             "flashes": [], "csrf_token": ""},
+            status_code=500,
+        )
+        # Responses from this handler bypass the middleware stack, so add the headers here.
+        for name, value in security_header_items("text/html"):
+            response.headers[name.decode()] = value.decode()
+        return response
