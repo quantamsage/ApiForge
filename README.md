@@ -4,9 +4,10 @@ An AI-assisted API testing platform. Upload an OpenAPI specification, generate
 test scenarios with Claude, execute them against your API with a deterministic
 engine, and review the results in a web dashboard.
 
-**Current status: Phase 4** (foundation, project management, OpenAPI import, AI
-test generation with review, and the deterministic execution engine). The results
-dashboard and AI failure analysis arrive in Phase 5.
+**Current status: Phase 5** (foundation, project management, OpenAPI import, AI
+test generation with review, the deterministic execution engine, the results
+dashboard with run history, result inspection and optional AI failure analysis).
+Phase 6 covers end-to-end integration, a security review and final polish.
 
 ## Technology stack
 
@@ -200,6 +201,96 @@ of JSON Schema (types including `nullable`, enum/const, properties/required/
 additionalProperties, items, allOf/anyOf/oneOf, numeric, length and item bounds,
 patterns). A test that expects a 3xx status is checked without following redirects.
 
+### Dashboard and run history
+
+The dashboard (`/`) shows totals for projects, test cases (and how many are
+approved), runs (and how many are in progress), stored AI analyses, results by
+status across all runs (passed, failed, errors, skipped) and the overall pass rate,
+plus the ten most recent runs. Every number is a SQL aggregate over the stored
+results. The pass rate is passed ÷ (passed + failed + errors); skipped tests are not
+counted.
+
+Each run row shows its outcome, lifecycle status, counts, pass rate, start and
+completion times and duration. The outcome is derived from the engine's counters
+only: `PASSED` (completed, at least one pass, no failures or errors), `FAILED`
+(completed with failures or errors), `INCOMPLETE` (the run stopped early),
+`RUNNING`, or `SKIPPED` (nothing was executed).
+
+A project's **Run history** page (`/projects/{id}/runs`) lists its runs newest
+first, 20 per page, with filters by outcome, and a small pass-rate trend for the
+last ten completed runs drawn as an accessible bar list (each bar has its value
+and run link as text).
+
+### Inspecting a result
+
+A result page shows the test outcome, timing and number of checks passed; the
+check table (expected, actual, message); the request (method, URL, headers, body,
+size and the redirect chain) and the response (status, headers, body, size and
+time), each with **Copy** buttons and a raw HTTP view. Without JavaScript the copy
+buttons are hidden and the text can be selected normally.
+
+Results are redacted when they are stored, and redacted **again** before display:
+the page is rendered from a sanitized view, never from the stored row, which
+re-masks sensitive header and query names, secret-looking JSON keys,
+`Bearer`/`Basic` credentials, `key=value` secrets and the project's current
+credential values. A test seeds a stored result containing a live token and a
+password and checks that neither reaches the page.
+
+### AI failure analysis
+
+On a `FAILED` or `ERROR` result, **Analyze with AI** asks Claude to explain the
+failure. It is optional and on demand: running tests never involves AI, and the
+result page works the same with or without it.
+
+The answer is validated against a strict schema and stored in `ai_analyses`:
+
+- a short **summary**;
+- **likely causes**, each with a confidence (high/medium/low) and a basis:
+  *evidence* (shown directly by the recorded data) or *hypothesis* (unverified);
+- **confirmed evidence**: facts taken from the result;
+- **possible explanations** (unverified);
+- **suggested debugging steps**;
+- **differences from the specification**.
+
+All past analyses of a result are listed, newest first, with time and model.
+Clicking the button again reuses the existing analysis; **Re-analyze** asks for a
+fresh one, up to `ANALYSIS_MAX_PER_RESULT` (default 3) per result. `PASSED` and
+`SKIPPED` results cannot be analysed, and the page says why.
+
+#### What the analysis sends to Claude
+
+- the test definition: name, description, category, parameters, headers (with
+  credential-looking ones masked), body, expected status codes and conditions;
+- the engine's verdict, every check result and the error message;
+- the recorded request and response, redacted as on the result page, with bodies
+  truncated (4 KB response, 2 KB request) and the project's base URL replaced by
+  `{BASE_URL}`;
+- the matching endpoint from the parsed OpenAPI specification (abbreviated if very
+  large).
+
+**Never sent:** stored credentials (or their Basic-auth encoding), the base URL,
+`ENCRYPTION_KEY`, `SECRET_KEY` and the Anthropic API key. Every string in the prompt
+is scrubbed of those values, and the request is refused outright if any of them, in
+plain, URL-encoded or escaped form, could still be found in the final prompt.
+Response bodies and specification text are untrusted: they are embedded as JSON in
+delimited sections with `<`, `>` and `&` escaped, and the system prompt tells Claude
+to treat them as data and ignore instructions inside them.
+
+#### Why it cannot change results
+
+The analysis has no field that can carry a status or count, and the service only
+ever inserts an `ai_analyses` row. Before committing, it re-reads the result and its
+run and refuses to store the analysis if the status, check results, error message
+or run counters differ from what they were. Tests compare results and run counts
+before and after analysis.
+
+#### When AI is unavailable
+
+If `ANTHROPIC_API_KEY` is not set, the result page says so and the button is
+hidden. If Claude returns an API error, refuses, returns malformed or incomplete
+JSON, or does not answer within `ANALYSIS_TIMEOUT_SECONDS` (default 120), a clear
+message is shown, nothing is stored and the result page keeps working.
+
 ## Running the tests
 
 ```bash
@@ -209,7 +300,9 @@ python -m pytest
 Each test builds a fresh temporary SQLite database by running the real Alembic
 migrations. No external services or API keys are needed: the engine is tested with
 an HTTPX mock transport and scripted DNS answers, and end-to-end against the mock
-API served on `127.0.0.1` with an ephemeral port.
+API served on `127.0.0.1` with an ephemeral port. Claude is always replaced by a
+scripted fake, including for failure analysis (happy path, malformed JSON, API
+errors, timeouts, refusals and the unconfigured case).
 
 ## Configuration
 
@@ -220,8 +313,9 @@ All configuration is read from environment variables or `.env` (`app/core/config
 | `DATABASE_URL` | SQLAlchemy URL, default `sqlite:///./data/apiforge.db` |
 | `SECRET_KEY` | Signs the session cookie (flash messages, CSRF tokens). If unset, a random key is used and sessions reset on restart. |
 | `ENCRYPTION_KEY` | Fernet key for stored credentials. Required to save credentials. Changing it makes existing credentials unreadable. |
-| `ANTHROPIC_API_KEY` | Enables AI test generation; leave empty to disable |
+| `ANTHROPIC_API_KEY` | Enables AI test generation and failure analysis; leave empty to disable both |
 | `ANTHROPIC_MODEL`, `AI_EFFORT`, `AI_MAX_TOKENS`, `AI_TIMEOUT_SECONDS` | Model (default `claude-opus-5-5`), reasoning effort (default `high`), output limit and request timeout |
+| `ANALYSIS_TIMEOUT_SECONDS`, `ANALYSIS_MAX_PER_RESULT` | Wall-clock limit for one failure analysis (default 120 s) and analyses allowed per result (default 3) |
 | `GENERATION_ENDPOINTS_PER_BATCH`, `GENERATION_MAX_TESTS_PER_ENDPOINT`, `GENERATION_MAX_ENDPOINTS_PER_JOB`, `GENERATION_MAX_TESTS_PER_JOB` | Generation batch size and limits |
 | `REQUEST_TIMEOUT_SECONDS` | Connect/read/write/pool timeout per request (default 10). The whole exchange, including redirects, is capped at three times this |
 | `MAX_RESPONSE_SIZE_BYTES` | Largest response body read per request (default 1 MiB); larger responses are an `ERROR` |
@@ -247,7 +341,8 @@ Migrations: `0001` initial schema, `0002` specification revisions and metadata,
 `0003` test generation jobs and test case provenance (signature, source revision
 and job), `0004` run selection and snapshots (selected test IDs, base URL and
 specification per run; test name, method and path per result, unique per run and
-test case).
+test case), `0005` AI analysis details (the full validated analysis as JSON) and the
+model that produced it.
 
 Tables: `projects`, `project_secrets`, `api_specifications`, `test_cases`, `test_generation_jobs`,
 `test_runs`, `test_results` and `ai_analyses`, with foreign keys, `ON DELETE CASCADE`,
@@ -268,7 +363,7 @@ app/
   models/              SQLAlchemy models (one module per entity)
   schemas/             Pydantic form validation, read models and test case schemas
   services/
-    project_service.py        Project CRUD, counts, dashboard statistics
+    project_service.py        Project CRUD, counts, dashboard statistics (SQL aggregates)
     secrets_service.py        The only code that reads/writes credentials
     openapi_loader.py         Safe JSON/YAML loading (no aliases, depth/size limits)
     openapi_parser.py         OpenAPI 3.0/3.1 validation, $ref resolution, normalized model
@@ -285,7 +380,10 @@ app/
     response_validator.py     Status/condition evaluation and the JSON Schema subset checker
     redaction.py              Removes secrets from stored request/response snapshots
     test_executor.py          Runs one test and classifies PASSED/FAILED/ERROR/SKIPPED
-    test_runner.py            Run creation, background worker, recovery and queries
+    test_runner.py            Run creation, background worker, recovery, history and trend queries
+    result_view.py            Re-redacted, template-safe views of stored results
+    analysis_prompts.py       Failure analysis prompt: redacted, delimited, secret-checked
+    analysis_service.py       On-demand failure analysis: limits, validation, persistence
   routers/             Thin HTTP handlers (dashboard, projects, specifications, test cases, runs)
   dependencies.py      DB session, settings, project lookup
   web.py               Template rendering, flash messages, CSRF verification
@@ -393,3 +491,15 @@ schemas and business rules in services.
   value can never change the request path.
 - The automated tests replace Claude with a scripted provider; they verify the
   pipeline and its safeguards, not the quality of real model output.
+- Failure analysis runs inside the web request (up to `ANALYSIS_TIMEOUT_SECONDS`),
+  not as a background job. If the limit is hit, the page returns with a message
+  while the abandoned AI call finishes in the background and its answer is
+  discarded.
+- An analysis is advisory and can be wrong; it only sees the redacted, truncated
+  data described above, so it cannot reason about masked values or content beyond
+  the truncation limits.
+- There is no run-level "failure patterns" summary yet; each result is analysed on
+  its own.
+- Two simultaneous analysis requests for the same result can both run; the
+  per-result cap still bounds the total.
+- The trend is a simple list of the last ten completed runs, not a chart.
