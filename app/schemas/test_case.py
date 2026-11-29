@@ -67,8 +67,23 @@ JSON_PATH_RE = re.compile(r"^\$(?:\.[A-Za-z_][A-Za-z0-9_\-]*|\[\d{1,6}\])*$")
 HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$")
 MEDIA_TYPE_RE = re.compile(r"^[A-Za-z0-9!#$&^_.+-]{1,64}/[A-Za-z0-9!#$&^_.+-]{1,64}(?:\s*;\s*[A-Za-z0-9_-]+=[A-Za-z0-9_.\"-]+)*$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
-# Nested quantifiers such as (a+)+ invite catastrophic backtracking.
+# Patterns that invite catastrophic backtracking: a quantified group that itself
+# contains a quantifier, e.g. (a+)+, or an alternation, e.g. (a|aa)*; and
+# back-references.
 _NESTED_QUANTIFIER_RE = re.compile(r"\([^)]*[+*}][^)]*\)\s*[+*{]")
+_QUANTIFIED_ALTERNATION_RE = re.compile(r"\([^)]*\|[^)]*\)\s*[+*{]")
+_BACKREFERENCE_RE = re.compile(r"\\[1-9]|\(\?P=")
+
+
+def regex_problem(pattern: str) -> str | None:
+    """Why a regular expression is unsafe to run against untrusted text, or None."""
+    if _NESTED_QUANTIFIER_RE.search(pattern):
+        return "nested quantifiers are not allowed"
+    if _QUANTIFIED_ALTERNATION_RE.search(pattern):
+        return "repeated groups containing alternatives (a|b)* are not allowed"
+    if _BACKREFERENCE_RE.search(pattern):
+        return "back-references are not allowed"
+    return None
 
 # Authentication is applied by the execution engine from the project's encrypted
 # credentials, so tests may never carry credentials of their own.
@@ -141,8 +156,9 @@ class ResponseCondition(BaseModel):
         elif t == "json_path_matches":
             if not isinstance(self.value, str) or not 0 < len(self.value) <= MAX_REGEX:
                 raise ValueError(f"json_path_matches: value must be a regular expression of 1-{MAX_REGEX} characters.")
-            if _NESTED_QUANTIFIER_RE.search(self.value):
-                raise ValueError("json_path_matches: nested quantifiers are not allowed.")
+            problem = regex_problem(self.value)
+            if problem:
+                raise ValueError(f"json_path_matches: {problem}.")
             try:
                 re.compile(self.value)
             except re.error as exc:

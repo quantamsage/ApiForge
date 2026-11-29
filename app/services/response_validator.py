@@ -19,13 +19,12 @@ import re
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from app.schemas.test_case import ResponseCondition
+from app.schemas.test_case import ResponseCondition, regex_problem
 
 MAX_MATCH_SUBJECT = 10_000  # characters a regex is applied to
 MAX_SCHEMA_ERRORS = 10
 MAX_SCHEMA_DEPTH = 64
 _TOKEN_RE = re.compile(r"\.([A-Za-z_][A-Za-z0-9_\-]*)|\[(\d+)\]")
-_NESTED_QUANTIFIER_RE = re.compile(r"\([^)]*[+*}][^)]*\)\s*[+*{]")
 _MISSING = object()
 
 
@@ -183,7 +182,7 @@ def schema_errors(value: Any, schema: Any, path: str = "$", depth: int = 0) -> l
     if isinstance(value, str):
         _bound(errors, path, len(value), schema, "minLength", "maxLength", "characters")
         pattern = schema.get("pattern")
-        if isinstance(pattern, str) and len(pattern) <= 500 and not _NESTED_QUANTIFIER_RE.search(pattern):
+        if isinstance(pattern, str) and len(pattern) <= 500 and regex_problem(pattern) is None:
             try:
                 if re.search(pattern, value[:MAX_MATCH_SUBJECT]) is None:
                     errors.append(f"{path}: does not match pattern {pattern!r}")
@@ -320,6 +319,9 @@ def _evaluate_condition(c: ResponseCondition, response: CapturedResponse, endpoi
     if c.type == "json_path_matches":
         if not isinstance(value, str):
             return result(False, json_type(value), f"{c.path} is {json_type(value)}, not a string.")
+        problem = regex_problem(str(c.value))
+        if problem:  # stored before the rule existed; refuse rather than risk a hang
+            return result(False, _short(value), f"The pattern was not evaluated: {problem}.")
         ok = re.search(str(c.value), value[:MAX_MATCH_SUBJECT]) is not None
         return result(ok, _short(value), f"{c.path} {'matches' if ok else 'does not match'} /{c.value}/.")
     if c.type == "json_array_min_length":

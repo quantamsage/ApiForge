@@ -18,6 +18,7 @@ Proxies from the environment are ignored (``trust_env=False``), and connections
 are not kept alive, so a pooled connection is never reused for another host.
 """
 
+import logging
 import time
 from dataclasses import dataclass, field
 from urllib.parse import urljoin
@@ -29,6 +30,12 @@ from app.services.request_builder import PreparedRequest
 from app.services.response_validator import CapturedResponse
 
 REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+
+# HTTPX logs every request line (including the query string, which may carry an
+# API key) at INFO, and httpcore logs connection details at DEBUG. Neither may
+# reach application logs.
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
 
 
 class ResponseTooLargeError(Exception):

@@ -78,6 +78,10 @@ def build_request(base_url: str, definition: TestDefinition, auth: AuthConfig) -
     headers: list[tuple[str, str]] = [("User-Agent", USER_AGENT)]
     if not any(h.name.lower() == "accept" for h in definition.headers):
         headers.append(("Accept", "application/json, */*;q=0.5"))
+    # Uncompressed responses keep MAX_RESPONSE_SIZE_BYTES meaningful: a small
+    # compressed chunk can otherwise expand enormously in memory.
+    if not any(h.name.lower() == "accept-encoding" for h in definition.headers):
+        headers.append(("Accept-Encoding", "identity"))
     headers.extend((h.name, h.value) for h in definition.headers)
 
     body: bytes | None = None

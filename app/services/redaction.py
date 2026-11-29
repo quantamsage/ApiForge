@@ -33,9 +33,11 @@ _SECRET_KEY_RE = re.compile(
     r"(pass(word|wd)?|secret|token|api[-_]?key|apikey|auth|credential|session|cookie|private[-_]?key|signature)",
     re.I,
 )
-_BEARER_RE = re.compile(r"\b(Bearer|Basic|Token)\s+[A-Za-z0-9\-._~+/=]{6,}", re.I)
+_BEARER_RE = re.compile(r"\b(Bearer|Basic|Token)\s{1,5}[A-Za-z0-9\-._~+/=]{6,}", re.I)
+# Bounded repetitions keep this linear on large, adversarial bodies.
 _KV_SECRET_RE = re.compile(
-    r"(?P<key>\b[\w-]*(?:password|passwd|secret|token|api[-_]?key|apikey)[\w-]*\b)(?P<sep>\s*[=:]\s*\"?)(?P<val>[^\s\"&,;}]{3,})",
+    r"(?<![\w-])(?P<key>[\w-]{0,40}(?:password|passwd|secret|token|api[-_]?key|apikey)[\w-]{0,40})"
+    r"(?P<sep>\s{0,5}[=:]\s{0,5}\"?)(?P<val>[^\s\"&,;}]{3,500})",
     re.I,
 )
 

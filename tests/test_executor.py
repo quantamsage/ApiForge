@@ -273,3 +273,43 @@ def test_schema_condition_uses_spec() -> None:
     case = make_case(expected_conditions=[{"type": "matches_response_schema"}])
     assert run(RecordingHandler(lambda r: json_response({"id": 1, "name": "Rex"})), case=case).status == "PASSED"
     assert run(RecordingHandler(lambda r: json_response({"id": "1"})), case=case).status == "FAILED"
+
+
+# ------------------------------------------------------------------ security review regressions
+
+
+def test_api_key_never_logged(caplog) -> None:
+    import logging
+
+    caplog.set_level(logging.DEBUG)
+    handler = RecordingHandler(lambda r: json_response({"id": 1, "name": "Rex"}))
+    run(handler, auth=AuthConfig("api_key", {"name": "key", "location": "query"}, "k_SECRET_LOGGED"))
+    assert handler.requests  # the key was sent...
+    assert "k_SECRET_LOGGED" not in caplog.text  # ...but never logged
+
+
+def test_identity_encoding_requested() -> None:
+    handler = RecordingHandler(lambda r: json_response({"id": 1, "name": "Rex"}))
+    run(handler)
+    assert handler.requests[0].headers["accept-encoding"] == "identity"
+
+
+def test_redaction_is_fast_on_adversarial_bodies() -> None:
+    import time
+
+    from app.services.redaction import redact_body
+
+    started = time.monotonic()
+    redact_body(b"a" * 1_000_000, ["tok"])
+    redact_body(("token" + "-" * 999_990).encode(), [])
+    assert time.monotonic() - started < 2.0
+
+
+def test_dangerous_regex_patterns_rejected() -> None:
+    from pydantic import ValidationError
+
+    from app.schemas.test_case import ResponseCondition
+
+    for pattern in ("(a+)+$", "(a|aa)*$", r"(\w+)\1"):
+        with pytest.raises(ValidationError):
+            ResponseCondition(type="json_path_matches", path="$.name", value=pattern)
