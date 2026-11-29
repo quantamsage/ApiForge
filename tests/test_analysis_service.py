@@ -161,3 +161,22 @@ def test_results_are_deleted_with_their_analyses(db: Session, settings, failed) 
     db.delete(db.get(TestRun, failed[1].id))
     db.commit()
     assert db.query(AIAnalysis).count() == 0
+
+
+def test_cap_is_rechecked_when_saving(app, db: Session, settings, failed) -> None:
+    """Concurrent analyses that all passed the initial check cannot exceed the cap."""
+    project, run, result = failed
+    cap = settings.analysis_max_per_result
+
+    def fill_cap_meanwhile(_prompt: str):
+        # Simulates other requests committing analyses while this one waits for the AI.
+        with app.state.session_factory() as other:
+            for i in range(cap):
+                other.add(AIAnalysis(test_result_id=result.id, analysis=f"concurrent {i}", suggested_actions=[]))
+            other.commit()
+        return valid_output()
+
+    with pytest.raises(AnalysisNotAllowed, match="maximum"):
+        analyze(db, settings, failed, ScriptedProvider(fill_cap_meanwhile))
+    db.expire_all()
+    assert analysis_service.count_analyses(db, result.id) == cap

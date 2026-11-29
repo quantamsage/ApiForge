@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, utcnow
@@ -41,6 +41,14 @@ class TestRun(Base):
             name="counts_non_negative",
         ),
         Index("ix_test_runs_project_started", "project_id", "started_at"),
+        # At most one active (pending/running) run per project, enforced by the
+        # database so two concurrent "start run" requests cannot both succeed.
+        Index(
+            "ux_test_runs_one_active_per_project",
+            "project_id",
+            unique=True,
+            sqlite_where=text("status IN ('pending', 'running')"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

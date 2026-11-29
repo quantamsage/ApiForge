@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy import and_, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
@@ -135,7 +136,13 @@ def create_run(
         specification_id=spec.id if spec else None,
     )
     db.add(run)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        # ux_test_runs_one_active_per_project: a concurrent request started a run
+        # between the check above and this insert.
+        db.rollback()
+        raise RunRequestError(["A test run is already in progress for this project. Wait for it to finish."]) from exc
     db.refresh(run)
     return run
 

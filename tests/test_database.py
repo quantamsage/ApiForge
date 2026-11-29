@@ -198,3 +198,28 @@ def test_generation_job_status_constraint(db: Session) -> None:
     db.add(TestGenerationJob(project=_project(db), status="exploded", endpoints=[], categories=[]))
     with pytest.raises(IntegrityError):
         db.commit()
+
+
+def test_upgrade_from_phase5_database_resolves_duplicate_active_runs(tmp_path) -> None:
+    """A Phase 5 database (revision 0005) upgrades cleanly, even if the old race left two active runs."""
+    from sqlalchemy import text
+
+    from tests.conftest import run_migrations
+
+    url = f"sqlite:///{(tmp_path / 'phase5.db').as_posix()}"
+    run_migrations(url, "0005")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO projects (id, name, description, base_url, auth_type, auth_settings, created_at, updated_at) "
+                          "VALUES (1, 'P', '', 'https://api.example.com', 'none', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+        for run_id, status in ((1, "running"), (2, "pending"), (3, "completed")):
+            conn.execute(text("INSERT INTO test_runs (id, project_id, status, total_tests, passed_tests, failed_tests, "
+                              "error_tests, skipped_tests, started_at, test_case_ids) "
+                              f"VALUES ({run_id}, 1, '{status}', 0, 0, 0, 0, 0, CURRENT_TIMESTAMP, '[]')"))
+    run_migrations(url, "head")
+    with engine.connect() as conn:
+        rows = dict(conn.execute(text("SELECT id, status FROM test_runs ORDER BY id")).all())
+        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+    engine.dispose()
+    assert rows == {1: "failed", 2: "pending", 3: "completed"}  # newest active run kept
+    assert diff == []

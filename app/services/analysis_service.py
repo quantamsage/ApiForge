@@ -25,6 +25,7 @@ from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -211,6 +212,20 @@ def analyze_result(
         model=getattr(provider, "model_name", None) or settings.anthropic_model,
     )
     db.add(analysis)
-    db.commit()
+    try:
+        # Re-count inside the writing transaction: SQLite serialises writers, so a
+        # concurrent request that also passed the check above sees this row (or
+        # this request sees its row) and the per-result cap cannot be exceeded.
+        db.flush()
+        if count_analyses(db, result.id) > settings.analysis_max_per_result:
+            db.rollback()
+            raise AnalysisNotAllowed(
+                "This result reached the maximum number of analyses while this one was running. "
+                "Review the existing ones below."
+            )
+        db.commit()
+    except OperationalError as exc:  # e.g. database locked by a concurrent writer for too long
+        db.rollback()
+        raise AnalysisError("The analysis could not be saved because the database was busy. Try again.") from exc
     db.refresh(analysis)
     return AnalysisOutcome(analysis, reused=False)

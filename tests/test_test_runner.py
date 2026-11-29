@@ -277,3 +277,41 @@ def test_results_persist_without_ai(app, db: Session, settings) -> None:
     stored = db.scalars(select(TestResult).where(TestResult.test_run_id == run.id)).one()
     assert stored.status == "PASSED"
     assert json.dumps(stored.request_details)  # serialisable, stored
+
+
+def test_database_allows_only_one_active_run_per_project(app, db: Session, settings) -> None:
+    """The partial unique index closes the check-then-insert race in create_run."""
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    project, _spec = make_project(db, settings)
+    db.add(TestRun(project_id=project.id, status="pending", total_tests=1, test_case_ids=[1]))
+    db.commit()
+    db.add(TestRun(project_id=project.id, status="running", total_tests=1, test_case_ids=[1]))
+    with pytest.raises(IntegrityError):
+        db.commit()
+    db.rollback()
+    # Finished runs are unrestricted, and other projects are independent.
+    other, _ = make_project(db, settings, name="Other")
+    db.add_all([
+        TestRun(project_id=project.id, status="completed"),
+        TestRun(project_id=project.id, status="failed"),
+        TestRun(project_id=other.id, status="pending"),
+    ])
+    db.commit()
+
+
+def test_create_run_reports_a_lost_race_as_a_user_error(app, db: Session, settings, monkeypatch) -> None:
+    import pytest
+
+    s = engine_settings(settings)
+    project, spec = make_project(db, settings)
+    case = add_test(db, project, spec)
+    # Simulate the competing request: the pre-check sees no active run, but one
+    # is committed before this request inserts its own.
+    db.add(TestRun(project_id=project.id, status="running", total_tests=1, test_case_ids=[case.id]))
+    db.commit()
+    monkeypatch.setattr(test_runner, "active_run", lambda *_a, **_k: None)
+    with pytest.raises(test_runner.RunRequestError, match="already in progress"):
+        test_runner.create_run(db, project, spec, [case.id], s)
+    assert db.query(TestRun).filter_by(project_id=project.id).count() == 1
