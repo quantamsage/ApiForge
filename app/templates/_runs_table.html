@@ -17,7 +17,7 @@
     <tbody>
       {% for run in runs %}
       <tr>
-        <td>#{{ run.id }}</td>
+        <td><a href="/projects/{{ run.project_id }}/runs/{{ run.id }}">#{{ run.id }}</a></td>
         {% if show_project %}<td><a href="/projects/{{ run.project_id }}">{{ run.project_name }}</a></td>{% endif %}
         <td><span class="status status-{{ run.status }}">{{ run.status }}</span></td>
         <td class="num">{{ run.total_tests }}</td>

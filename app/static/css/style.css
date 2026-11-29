@@ -175,3 +175,14 @@ td.wrap { white-space: normal; min-width: 220px; }
 .review-rejected { background: #eef0f3; color: #475467; text-decoration: line-through; }
 input[type="number"] { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; width: 120px; }
 details.card > summary { cursor: pointer; }
+
+/* Test runs (Phase 4) */
+h3 { font-size: .95rem; margin: 14px 0 6px; }
+pre.code { margin: 0; padding: 10px 12px; background: #f6f8fa; border: 1px solid var(--border); border-radius: 6px;
+  font-family: var(--mono); font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
+p.wrap, li.wrap, td.wrap { white-space: normal; overflow-wrap: anywhere; }
+.status-SKIPPED, .status-cancelled { background: #eef0f3; color: #475467; }
+.progress { height: 8px; background: var(--info-bg); border-radius: 999px; overflow: hidden; margin: -6px 0 20px; }
+.progress-bar { height: 100%; background: var(--primary); transition: width .3s; }
+@media (prefers-reduced-motion: reduce) { .progress-bar { transition: none; } }
+button[disabled] { opacity: .5; cursor: not-allowed; }

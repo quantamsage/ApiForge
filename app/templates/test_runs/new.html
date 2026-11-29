@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Run tests · {{ project.name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}">← {{ project.name }}</a></p>
+    <h1>Run tests</h1>
+    <p class="muted">Approved tests are sent to <span class="mono">{{ project.base_url }}</span>.
+      Results are decided by the test engine's checks, never by AI.</p>
+  </div>
+</div>
+
+{% for e in errors %}<div class="alert alert-error">{{ e }}</div>{% endfor %}
+{% if target_problem and target_problem not in errors %}<div class="alert alert-error">{{ target_problem }}</div>{% endif %}
+{% if running %}
+<div class="alert alert-info">Run <a href="/projects/{{ project.id }}/runs/{{ running.id }}">#{{ running.id }}</a> is in progress. Wait for it to finish before starting another.</div>
+{% endif %}
+{% if not spec %}<div class="alert alert-error">Upload an OpenAPI specification before running tests.</div>{% endif %}
+
+<div class="card">
+  <dl class="details">
+    <dt>Allowed targets</dt>
+    <dd>{% if settings.allowed_hosts %}<span class="mono">{{ settings.allowed_hosts | join(", ") }}</span>{% else %}<span class="text-fail">none configured</span>{% endif %}</dd>
+    <dt>Private networks</dt><dd>{{ "allowed" if settings.allow_private_network_targets else "blocked" }}</dd>
+    <dt>Limits</dt>
+    <dd>{{ settings.request_timeout_seconds }} s timeout · {{ "{:,}".format(settings.max_response_size_bytes) }} bytes per response
+        · {{ settings.max_redirects }} redirects · {{ settings.worker_concurrency }} concurrent request(s)</dd>
+  </dl>
+</div>
+
+{% if tests %}
+<form method="post" action="/projects/{{ project.id }}/runs" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="page-header" style="margin-bottom: 12px">
+    <h2>Approved tests ({{ tests | length }})</h2>
+    <button type="submit" class="btn btn-primary" {{ "disabled" if target_problem or running or not spec }}>Run selected tests</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Method</th><th>Endpoint</th><th>Test</th><th>Category</th><th>Auth</th></tr></thead>
+      <tbody>
+        {% for t in tests %}
+        <tr>
+          <td><input type="checkbox" name="test_ids" value="{{ t.id }}" aria-label="Run {{ t.name }}" {{ "checked" if t.id in selected }}></td>
+          <td><span class="method method-{{ t.http_method | lower }}">{{ t.http_method }}</span></td>
+          <td class="mono">{{ t.endpoint_path }}</td>
+          <td><a href="/projects/{{ project.id }}/test-cases/{{ t.id }}">{{ t.name }}</a></td>
+          <td>{{ t.category | replace("_", " ") }}</td>
+          <td>{{ "yes" if (t.request_configuration or {}).get("use_auth", true) else "no" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</form>
+{% else %}
+<div class="card empty-state">
+  <p class="muted">There are no approved tests yet.</p>
+  <a class="btn btn-primary" href="/projects/{{ project.id }}/test-cases">Review test cases</a>
+</div>
+{% endif %}
+{% endblock %}

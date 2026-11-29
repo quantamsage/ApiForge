@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ result.test_name }} · Run #{{ run.id }}{% endblock %}
+{% block content %}
+{% set req = result.request_details or {} %}
+{% set res = result.response_details or {} %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}/runs/{{ run.id }}">← Run #{{ run.id }}</a></p>
+    <h1>{{ result.test_name }}</h1>
+    <p class="muted"><span class="status status-{{ result.status }}">{{ result.status }}</span>
+      {% if result.http_method %}· <span class="method method-{{ result.http_method | lower }}">{{ result.http_method }}</span>
+      <span class="mono">{{ result.endpoint_path }}</span>{% endif %}
+      · {{ result.duration | duration }}</p>
+  </div>
+  {% if result.test_case_id %}<a class="btn" href="/projects/{{ project.id }}/test-cases/{{ result.test_case_id }}">View test case</a>{% endif %}
+</div>
+
+{% if result.error_message %}
+<div class="alert {{ 'alert-info' if result.status == 'SKIPPED' else 'alert-error' }}">{{ result.error_message }}</div>
+{% endif %}
+
+{% if result.assertion_results %}
+<div class="card">
+  <h2>Checks</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Check</th><th>Expected</th><th>Actual</th><th>Message</th></tr></thead>
+      <tbody>
+        {% for a in result.assertion_results %}
+        <tr>
+          <td><span class="status status-{{ 'PASSED' if a.passed else 'FAILED' }}">{{ "pass" if a.passed else "fail" }}</span></td>
+          <td class="mono">{{ a.name }}</td>
+          <td class="mono wrap">{{ a.expected | pretty_json }}</td>
+          <td class="mono wrap">{{ a.actual | pretty_json }}</td>
+          <td class="small wrap">{{ a.message }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if req %}
+<div class="card">
+  <h2>Request</h2>
+  <p class="mono wrap">{{ req.method }} {{ req.url }}</p>
+  {% if req.auth_applied %}<p class="small muted">The project's credentials were applied and are shown as [REDACTED].</p>{% endif %}
+  {% if req.hops and req.hops | length > 1 %}
+  <h3>Redirects</h3>
+  <ol class="small">
+    {% for hop in req.hops %}<li class="mono wrap">{{ hop.method }} {{ hop.url }} → {{ hop.status_code or "…" }}</li>{% endfor %}
+  </ol>
+  {% endif %}
+  <h3>Headers</h3>
+  <pre class="code">{% for h in req.headers %}{{ h[0] }}: {{ h[1] }}
+{% endfor %}</pre>
+  {% if req.body and req.body.text %}
+  <h3>Body</h3>
+  <pre class="code">{{ req.body.text }}</pre>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if res %}
+<div class="card">
+  <h2>Response</h2>
+  <p><strong>{{ res.status_code }}</strong> <span class="muted small">· {{ res.elapsed_ms }} ms · {{ "{:,}".format(res.body.size) }} bytes</span></p>
+  <h3>Headers</h3>
+  <pre class="code">{% for h in res.headers %}{{ h[0] }}: {{ h[1] }}
+{% endfor %}</pre>
+  <h3>Body</h3>
+  {% if res.body.text %}<pre class="code">{{ res.body.text }}</pre>{% else %}<p class="muted">(empty)</p>{% endif %}
+  {% if res.body.truncated %}<p class="small muted">The stored body was truncated.</p>{% endif %}
+</div>
+{% endif %}
+<p class="small muted">Credentials, cookies and secret-looking values are redacted before results are stored.</p>
+{% endblock %}

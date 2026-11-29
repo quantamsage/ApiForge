@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Run #{{ run.id }} · {{ project.name }}{% endblock %}
+{% block head %}{% if not run.finished %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}/runs">← Run history</a></p>
+    <h1>Run #{{ run.id }}</h1>
+    <p class="muted"><span class="status status-{{ run.status }}">{{ run.status }}</span>
+      · <span class="mono">{{ run.base_url or project.base_url }}</span></p>
+  </div>
+  {% if run.finished %}<a class="btn btn-primary" href="/projects/{{ project.id }}/runs/new">Run again</a>{% endif %}
+</div>
+
+{% if not run.finished %}
+<div class="alert alert-info">Running… {{ run.completed_tests }} of {{ run.total_tests }} test(s) done. This page refreshes automatically.</div>
+<div class="progress" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ run.progress_percent }}">
+  <div class="progress-bar" style="width: {{ run.progress_percent }}%"></div>
+</div>
+{% endif %}
+{% if run.error_message %}<div class="alert alert-error">{{ run.error_message }}</div>{% endif %}
+
+<div class="stats">
+  <div class="stat"><div class="stat-label">Tests</div><div class="stat-value">{{ run.total_tests }}</div></div>
+  <div class="stat"><div class="stat-label">Passed</div><div class="stat-value text-pass">{{ summary.passed }}</div></div>
+  <div class="stat"><div class="stat-label">Failed</div><div class="stat-value text-fail">{{ summary.failed }}</div></div>
+  <div class="stat"><div class="stat-label">Errors</div><div class="stat-value text-error">{{ summary.error }}</div></div>
+  <div class="stat"><div class="stat-label">Skipped</div><div class="stat-value">{{ summary.skipped }}</div></div>
+</div>
+
+<div class="card">
+  <dl class="details">
+    <dt>Started</dt><dd>{{ run.started_at | datetime }}</dd>
+    <dt>Completed</dt><dd>{{ run.completed_at | datetime }}</dd>
+    <dt>Duration</dt><dd>{{ run.duration | duration }}</dd>
+  </dl>
+</div>
+
+<div class="card">
+  <div class="page-header" style="margin-bottom: 12px">
+    <h2>Results</h2>
+    <nav class="actions small" aria-label="Filter results">
+      {% for value, label in [("", "All"), ("FAILED", "Failed"), ("ERROR", "Errors"), ("SKIPPED", "Skipped"), ("PASSED", "Passed")] %}
+        {% if status_filter == value %}<strong>{{ label }}</strong>{% else %}<a href="?status={{ value }}">{{ label }}</a>{% endif %}
+      {% endfor %}
+    </nav>
+  </div>
+  {% if results %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Result</th><th>Method</th><th>Endpoint</th><th>Test</th><th>Details</th><th class="num">Time</th></tr></thead>
+      <tbody>
+        {% for r in results %}
+        <tr>
+          <td><a href="/projects/{{ project.id }}/runs/{{ run.id }}/results/{{ r.id }}"><span class="status status-{{ r.status }}">{{ r.status }}</span></a></td>
+          <td>{% if r.http_method %}<span class="method method-{{ r.http_method | lower }}">{{ r.http_method }}</span>{% endif %}</td>
+          <td class="mono">{{ r.endpoint_path or "" }}</td>
+          <td><a href="/projects/{{ project.id }}/runs/{{ run.id }}/results/{{ r.id }}">{{ r.test_name }}</a></td>
+          <td class="small wrap">{{ r.error_message or "" }}</td>
+          <td class="num">{{ r.duration | duration }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">{{ "No results match this filter." if status_filter else "No results yet." }}</p>
+  {% endif %}
+</div>
+{% endblock %}

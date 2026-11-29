@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Run history · {{ project.name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="small"><a href="/projects/{{ project.id }}">← {{ project.name }}</a></p>
+    <h1>Run history</h1>
+  </div>
+  <a class="btn btn-primary" href="/projects/{{ project.id }}/runs/new">Run tests</a>
+</div>
+{% if runs %}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Run</th><th>Status</th><th class="num">Tests</th><th class="num">Passed</th><th class="num">Failed</th>
+          <th class="num">Errors</th><th class="num">Skipped</th><th>Started</th><th class="num">Duration</th></tr>
+    </thead>
+    <tbody>
+      {% for run in runs %}
+      <tr>
+        <td><a href="/projects/{{ project.id }}/runs/{{ run.id }}">#{{ run.id }}</a></td>
+        <td><span class="status status-{{ run.status }}">{{ run.status }}</span></td>
+        <td class="num">{{ run.total_tests }}</td>
+        <td class="num">{{ run.passed_tests }}</td>
+        <td class="num">{{ run.failed_tests }}</td>
+        <td class="num">{{ run.error_tests }}</td>
+        <td class="num">{{ run.skipped_tests }}</td>
+        <td class="muted">{{ run.started_at | datetime }}</td>
+        <td class="num">{{ run.duration | duration }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card empty-state"><p class="muted">No test runs yet.</p></div>
+{% endif %}
+{% endblock %}

@@ -98,11 +98,17 @@
 </div>
 
 <div class="card">
-  <h2>Test runs</h2>
+  <div class="page-header" style="margin-bottom: 12px">
+    <h2>Test runs</h2>
+    <div class="actions">
+      <a class="btn btn-primary btn-sm" href="/projects/{{ project.id }}/runs/new">Run tests</a>
+      {% if runs %}<a class="btn btn-sm" href="/projects/{{ project.id }}/runs">Run history</a>{% endif %}
+    </div>
+  </div>
   {% if runs %}
     {% with show_project = false %}{% include "_runs_table.html" %}{% endwith %}
   {% else %}
-    <p class="muted">No test runs yet.</p>
+    <p class="muted">No test runs yet. Approve some test cases, then run them against the API.</p>
   {% endif %}
 </div>
 {% endblock %}

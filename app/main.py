@@ -19,9 +19,10 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.core.config import Settings, get_settings
 from app.core.database import create_db_engine, create_session_factory
-from app.routers import dashboard, projects, specifications, test_cases
+from app.routers import dashboard, projects, specifications, test_cases, test_runs
 from app.services.ai_service import build_provider
 from app.services.test_generator import mark_interrupted_jobs
+from app.services.test_runner import mark_interrupted_runs
 from app.web import render
 
 logger = logging.getLogger(__name__)
@@ -45,8 +46,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Generation jobs run in-process; any left running by a previous process are dead.
         with app.state.session_factory() as db:
             interrupted = mark_interrupted_jobs(db)
+            interrupted_runs = mark_interrupted_runs(db)
         if interrupted:
             logger.warning("Marked %d interrupted test generation job(s) as failed.", interrupted)
+        if interrupted_runs:
+            logger.warning("Marked %d interrupted test run(s) as failed.", interrupted_runs)
         yield
         engine.dispose()
 
@@ -56,6 +60,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = create_session_factory(engine)
     # None when no API key is configured; the generation page then explains how to enable it.
     app.state.ai_provider = build_provider(settings)
+    # Execution engine overrides (None = real DNS and network). Tests inject fakes here.
+    app.state.dns_resolver = None
+    app.state.http_transport = None
 
     session_secret = settings.secret_key.get_secret_value()
     if not session_secret:
@@ -74,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(projects.router)
     app.include_router(specifications.router)
     app.include_router(test_cases.router)
+    app.include_router(test_runs.router)
 
     _register_error_handlers(app)
     return app
