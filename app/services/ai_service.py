@@ -61,6 +61,10 @@ class AnthropicProvider:
             max_retries=2,
         )
 
+    @property
+    def model_name(self) -> str:
+        return self._model
+
     def complete_json(self, system: str, user_message: str, schema: dict[str, Any]) -> dict[str, Any]:
         try:
             # Streaming avoids HTTP timeouts on long generations; we only need the final message.
@@ -89,7 +93,7 @@ class AnthropicProvider:
             raise AIProviderError("Could not connect to the AI service.") from exc
 
         if response.stop_reason == "refusal":
-            raise AIProviderError("The AI declined to generate tests for this request.")
+            raise AIProviderError("The AI declined this request.")
         if response.stop_reason == "max_tokens":
             raise AIResponseError("The AI response was cut off before it was complete.")
 

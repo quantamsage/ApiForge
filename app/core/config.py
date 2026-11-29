@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     ai_max_tokens: int = Field(default=16000, ge=1024, le=64000)
     ai_timeout_seconds: float = Field(default=180.0, gt=0, le=900)
 
+    # Failure analysis: wall-clock limit per request, and how many analyses one result may have.
+    analysis_timeout_seconds: float = Field(default=120.0, gt=0, le=900)
+    analysis_max_per_result: int = Field(default=3, ge=1, le=20)
+
     # Test generation limits. Endpoints are sent to the AI in small batches so a
     # large specification never goes out in a single request.
     generation_endpoints_per_batch: int = Field(default=4, ge=1, le=20)
