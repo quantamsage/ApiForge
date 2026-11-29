@@ -173,3 +173,55 @@ def test_allow_rule_parsing() -> None:
     assert AllowRule.parse("[::1]:9000") == AllowRule("::1", 9000)
     with pytest.raises(ValueError):
         AllowRule.parse("api.example.com:70000")
+
+
+# ------------------------------------------------------------------ Phase 6 hardening
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "0.1.2.3",  # "this network": some stacks route it to the local host
+        "0.0.0.0",
+        "64:ff9b:1::a9fe:a9fe",  # local-use NAT64 (RFC 8215) embedding the metadata address
+        "::ffff:169.254.169.254",
+        "::a9fe:a9fe",  # IPv4-compatible form (deprecated ::/96)
+    ],
+)
+def test_more_always_blocked_forms(address: str) -> None:
+    assert blocked_reason(address, allow_private=False) is not None
+    assert blocked_reason(address, allow_private=True) is not None
+
+
+@pytest.mark.parametrize("address", ["fec0::1", "64:ff9b:1::a00:1", "64:ff9b:1::7f00:1"])
+def test_site_local_and_local_nat64_are_private(address: str) -> None:
+    assert blocked_reason(address, allow_private=False) is not None
+
+
+@pytest.mark.parametrize(
+    "host", ["2130706433", "0x7f000001", "0x7f.1", "0177.0.0.1", "127.1", "127.0.1", "017700000001"]
+)
+def test_non_standard_ipv4_notation_is_rejected(host: str) -> None:
+    # Even with a wildcard rule and a resolver that would map the name to a public IP.
+    p = policy(["*.example.com"], {host: [PUBLIC]})
+    with pytest.raises(TargetBlockedError, match="not a standard IP address"):
+        p.check_url(f"http://{host}/")
+    with pytest.raises(ValueError):
+        AllowRule.parse(host)
+
+
+def test_ipv6_literal_forms_are_normalised_before_matching() -> None:
+    p = policy(["[::1]:8000"], allow_private=True)
+    assert p.check_url("http://[0:0:0:0:0:0:0:1]:8000/").ip == "::1"
+    with pytest.raises(TargetBlockedError):
+        p.check_url("http://[::ffff:127.0.0.1]:8000/")  # mapped form is a different host string
+    with pytest.raises(TargetBlockedError, match="link-local"):
+        policy(["[fe80::1]:*"], allow_private=True).check_url("http://[fe80::1]:80/")
+    with pytest.raises(TargetBlockedError):  # zone ids never match an allowlist entry
+        policy(["[fe80::1]:*"], allow_private=True).check_url("http://[fe80::1%25eth0]:80/")
+
+
+@pytest.mark.parametrize("url", ["http://api.example.com:8080/", "http://api.example.com:443/", "https://api.example.com:80/"])
+def test_non_default_ports_need_an_explicit_rule(url: str) -> None:
+    with pytest.raises(TargetBlockedError, match="not in ALLOWED_TARGET_HOSTS"):
+        policy(["api.example.com"], {"api.example.com": [PUBLIC]}).check_url(url)

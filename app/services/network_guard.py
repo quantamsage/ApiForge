@@ -21,6 +21,7 @@ carrier-grade NAT and other non-global addresses are blocked unless
 """
 
 import ipaddress
+import re
 import socket
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -42,7 +43,15 @@ METADATA_ADDRESSES = frozenset(
     )
 )
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")
-_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+# "This network" (0.0.0.0/8): some systems route 0.x.x.x to the local host.
+_THIS_NETWORK = ipaddress.ip_network("0.0.0.0/8")
+# NAT64 prefixes embed an IPv4 address in the last 32 bits (RFC 6052 and RFC 8215).
+_NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+# Deprecated IPv6 site-local range; Python does not count it as private.
+_SITE_LOCAL = ipaddress.ip_network("fec0::/10")
+# Shorthand, octal, hex or integer IPv4 forms (127.1, 0177.0.0.1, 0x7f.1, 2130706433).
+# Resolvers interpret these inconsistently, so they are rejected instead of guessed at.
+_NUMERIC_HOST_RE = re.compile(r"^(?:0x[0-9a-f]*|[0-9]+)(?:\.(?:0x[0-9a-f]*|[0-9]+)){0,3}$")
 
 Resolver = Callable[[str, int], list[str]]
 
@@ -110,6 +119,8 @@ def normalize_host(host: str) -> str:
         return str(ipaddress.ip_address(host))
     except ValueError:
         pass
+    if _NUMERIC_HOST_RE.fullmatch(host):
+        raise ValueError(f"{host!r} is not a standard IP address; write IPv4 addresses as four decimal numbers.")
     if host.startswith("*."):
         return "*." + _idna(host[2:])
     return _idna(host)
@@ -138,7 +149,7 @@ def blocked_reason(address: str, allow_private: bool) -> str | None:
     if isinstance(ip, ipaddress.IPv6Address):
         if ip.ipv4_mapped is not None:
             ip = ip.ipv4_mapped
-        elif ip in _NAT64:
+        elif any(ip in net for net in _NAT64):
             ip = ipaddress.IPv4Address(ip.packed[-4:])
         elif ip.sixtofour is not None:
             ip = ip.sixtofour
@@ -147,7 +158,7 @@ def blocked_reason(address: str, allow_private: bool) -> str | None:
 
     if ip in METADATA_ADDRESSES:
         return "cloud metadata addresses are never allowed"
-    if ip.is_unspecified:
+    if ip.is_unspecified or (isinstance(ip, ipaddress.IPv4Address) and ip in _THIS_NETWORK):
         return "the unspecified address is not allowed"
     if ip.is_multicast:
         return "multicast addresses are not allowed"
@@ -164,7 +175,7 @@ def blocked_reason(address: str, allow_private: bool) -> str | None:
         return None
     if isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT:
         return "carrier-grade NAT addresses are blocked"
-    if ip.is_private or not ip.is_global:
+    if ip.is_private or not ip.is_global or (isinstance(ip, ipaddress.IPv6Address) and ip in _SITE_LOCAL):
         return "private and non-public addresses are blocked (set ALLOW_PRIVATE_NETWORK_TARGETS=true to allow them)"
     return None
 

@@ -137,3 +137,21 @@ def test_auth_endpoint_with_bearer(mock_server: str) -> None:
     ok = run(mock_server, case, auth=AuthConfig("bearer", {}, mock_api.TOKEN))
     denied = run(mock_server, case, auth=AuthConfig("bearer", {}, "wrong-token"))
     assert ok.status == "PASSED" and denied.status == "FAILED"
+
+
+def test_environment_proxies_are_ignored(mock_server: str, monkeypatch) -> None:
+    """A proxy from the environment could forward requests past the IP checks; it must never be used."""
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:1")  # nothing listens there
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    outcome = run(mock_server, get("/health"))
+    assert outcome.status == "PASSED"
+
+
+@pytest.mark.parametrize("host", ["2130706433", "0x7f.0.0.1", "127.1"])
+def test_numeric_host_tricks_are_blocked_on_redirect(mock_server: str, host: str) -> None:
+    port = mock_server.rsplit(":", 1)[1]
+    case = get("/redirect", query_params=[{"name": "to", "value": f"http://{host}:{port}/health"}])
+    outcome = run(mock_server, case)
+    assert outcome.status == "ERROR" and outcome.error_message.startswith("Blocked")
