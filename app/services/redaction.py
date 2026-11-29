@@ -121,3 +121,34 @@ def redact_body(body: bytes | None, secrets: list[str]) -> dict[str, Any]:
     if truncated:
         redacted = redacted[:MAX_STORED_BODY_CHARS]
     return {"text": redacted, "truncated": truncated, "size": size}
+
+
+def scrub_secrets(text: str, secrets: list[str]) -> str:
+    """Replace known secret values (plain and URL-encoded) with the placeholder."""
+    return _scrub_values(text, secrets)
+
+
+def redact_value(value: Any, secrets: list[str]) -> Any:
+    """Redact a JSON-like value: secret-looking keys, credentials in strings, known secrets."""
+    return _redact_json(value, secrets)
+
+
+def redact_stored_body(body: Any, secrets: list[str]) -> dict[str, Any]:
+    """Re-redact a body snapshot that was already stored (defence in depth before display)."""
+    if not isinstance(body, dict):
+        return {"text": "", "truncated": False, "size": 0}
+    text = body.get("text") if isinstance(body.get("text"), str) else ""
+    try:
+        parsed = json.loads(text) if text else None
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, (dict, list)):
+        text = _scrub_values(json.dumps(_redact_json(parsed, secrets), indent=2, ensure_ascii=False), secrets)
+    else:
+        text = redact_text(text, secrets)
+    size = body.get("size")
+    return {
+        "text": text,
+        "truncated": bool(body.get("truncated")),
+        "size": size if isinstance(size, int) else len(text.encode()),
+    }

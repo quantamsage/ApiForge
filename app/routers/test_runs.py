@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.dependencies import get_db, get_project_or_404, get_settings
 from app.models import Project
-from app.services import specification_service, test_runner
+from app.services import secrets_service, specification_service, test_runner
+from app.services.result_view import build_result_view
 from app.services.test_runner import RunRequestError
 from app.web import flash, redirect, render, verify_csrf
 
@@ -118,10 +119,13 @@ def result_detail(
     result_id: int,
     project: Project = Depends(get_project_or_404),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> HTMLResponse:
     run = test_runner.get_run(db, project.id, run_id)
     result = test_runner.get_result(db, run_id, result_id) if run else None
     if run is None or result is None:
         raise HTTPException(status_code=404)
-    context = {"project": project, "run": run, "result": result, "nav": "projects"}
+    # The template only sees this re-redacted view, never the stored row.
+    secrets = secrets_service.values_to_redact(project, settings.encryption_key.get_secret_value())
+    context = {"project": project, "run": run, "result": build_result_view(result, secrets), "nav": "projects"}
     return render(request, "test_runs/result.html", context)

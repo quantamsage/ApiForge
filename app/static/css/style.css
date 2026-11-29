@@ -197,3 +197,9 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
 .trend-bar { display: block; height: 100%; background: var(--pass); }
 .trend-value { font-variant-numeric: tabular-nums; font-size: .88rem; }
 .pagination { display: flex; gap: 16px; align-items: center; justify-content: center; margin-top: 12px; }
+.block-header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 14px 0 6px; }
+.block-header h3 { margin: 0; }
+.copy-btn { font-size: .78rem; padding: 2px 10px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 8px; font-size: .9rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
