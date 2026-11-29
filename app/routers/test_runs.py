@@ -72,9 +72,20 @@ def start_run(
 
 @router.get("/runs", response_class=HTMLResponse)
 def run_history(
-    request: Request, project: Project = Depends(get_project_or_404), db: Session = Depends(get_db)
+    request: Request,
+    page: int = Query(1, ge=1, le=100_000),
+    status: str = Query("", max_length=12),
+    project: Project = Depends(get_project_or_404),
+    db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    context = {"project": project, "runs": test_runner.list_runs(db, project.id), "nav": "projects"}
+    outcome = status if status in test_runner.OUTCOME_FILTERS else ""
+    context = {
+        "project": project,
+        "history": test_runner.run_history(db, project.id, page, outcome),
+        "trend": test_runner.pass_rate_trend(db, project.id),
+        "status_filter": outcome,
+        "nav": "projects",
+    }
     return render(request, "test_runs/list.html", context)
 
 

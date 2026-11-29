@@ -18,14 +18,16 @@ No AI is involved: results are produced and persisted by deterministic code.
 """
 
 import logging
+import math
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
@@ -300,6 +302,39 @@ def get_run(db: Session, project_id: int, run_id: int) -> TestRun | None:
     return db.scalar(select(TestRun).where(TestRun.id == run_id, TestRun.project_id == project_id))
 
 
+# Run outcome filters for the history page, expressed in SQL so pagination stays exact.
+_NOT_OK = TestRun.failed_tests + TestRun.error_tests
+OUTCOME_FILTERS = {
+    "PASSED": and_(TestRun.status == "completed", _NOT_OK == 0, TestRun.passed_tests > 0),
+    "FAILED": and_(TestRun.status == "completed", _NOT_OK > 0),
+    "SKIPPED": and_(TestRun.status == "completed", _NOT_OK == 0, TestRun.passed_tests == 0),
+    "INCOMPLETE": TestRun.status.in_(("failed", "cancelled")),
+    "RUNNING": TestRun.status.in_(ACTIVE_STATUSES),
+}
+HISTORY_PAGE_SIZE = 20
+TREND_RUNS = 10
+
+
+@dataclass
+class RunPage:
+    items: list[TestRun]
+    total: int
+    page: int
+    per_page: int
+
+    @property
+    def pages(self) -> int:
+        return max(1, math.ceil(self.total / self.per_page))
+
+    @property
+    def has_previous(self) -> bool:
+        return self.page > 1
+
+    @property
+    def has_next(self) -> bool:
+        return self.page < self.pages
+
+
 def list_runs(db: Session, project_id: int, limit: int = 50) -> list[TestRun]:
     return list(
         db.scalars(
@@ -309,6 +344,44 @@ def list_runs(db: Session, project_id: int, limit: int = 50) -> list[TestRun]:
             .limit(limit)
         )
     )
+
+
+def run_history(
+    db: Session, project_id: int, page: int = 1, outcome: str = "", per_page: int = HISTORY_PAGE_SIZE
+) -> RunPage:
+    """One page of a project's runs, newest first, optionally filtered by outcome."""
+    conditions = [TestRun.project_id == project_id]
+    if outcome in OUTCOME_FILTERS:
+        conditions.append(OUTCOME_FILTERS[outcome])
+    total = db.scalar(select(func.count()).select_from(TestRun).where(*conditions)) or 0
+    pages = max(1, math.ceil(total / per_page))
+    page = min(max(page, 1), pages)
+    items = list(
+        db.scalars(
+            select(TestRun)
+            .where(*conditions)
+            .order_by(TestRun.started_at.desc(), TestRun.id.desc())
+            .offset((page - 1) * per_page)
+            .limit(per_page)
+        )
+    )
+    return RunPage(items, total, page, per_page)
+
+
+def pass_rate_trend(db: Session, project_id: int, limit: int = TREND_RUNS) -> list[dict[str, Any]]:
+    """Pass rate of the last ``limit`` completed runs that executed tests, oldest first."""
+    executed = TestRun.passed_tests + TestRun.failed_tests + TestRun.error_tests
+    rows = db.execute(
+        select(TestRun.id, TestRun.started_at, TestRun.passed_tests, executed)
+        .where(TestRun.project_id == project_id, TestRun.status == "completed", executed > 0)
+        .order_by(TestRun.started_at.desc(), TestRun.id.desc())
+        .limit(limit)
+    ).all()
+    return [
+        {"id": run_id, "started_at": started, "passed": passed, "executed": total,
+         "pass_rate": round(100 * passed / total, 1)}
+        for run_id, started, passed, total in reversed(rows)
+    ]
 
 
 def run_results(db: Session, run_id: int, status: str = "") -> list[TestResult]:

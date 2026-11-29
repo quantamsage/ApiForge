@@ -191,3 +191,9 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
 .section-title { font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 8px; }
 .status-RUNNING { background: var(--info-bg); color: var(--primary-hover); }
 .status-INCOMPLETE { background: var(--error-bg); color: var(--error); }
+.trend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.trend-row { display: grid; grid-template-columns: 56px 1fr 120px; gap: 10px; align-items: center; }
+.trend-track { height: 12px; background: var(--fail-bg); border-radius: 3px; overflow: hidden; }
+.trend-bar { display: block; height: 100%; background: var(--pass); }
+.trend-value { font-variant-numeric: tabular-nums; font-size: .88rem; }
+.pagination { display: flex; gap: 16px; align-items: center; justify-content: center; margin-top: 12px; }
