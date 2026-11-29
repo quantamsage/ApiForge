@@ -123,5 +123,86 @@
 <div class="card"><h2>Response</h2><p class="muted">No response was received.</p></div>
 {% endif %}
 <p class="small muted">Credentials, cookies and secret-looking values are redacted before results are stored, and again before they are shown.</p>
+
+<div class="card" id="analysis">
+  <div class="page-header" style="margin-bottom: 8px">
+    <h2>AI failure analysis</h2>
+    {% if not analysis_blocked and ai_configured %}
+      {% if not analyses %}
+      <form method="post" action="/projects/{{ project.id }}/runs/{{ run.id }}/results/{{ result.id }}/analyze" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-primary btn-sm">Analyze with AI</button>
+      </form>
+      {% elif analyses | length < analysis_cap %}
+      <form method="post" action="/projects/{{ project.id }}/runs/{{ run.id }}/results/{{ result.id }}/analyze" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="reanalyze" value="1">
+        <button type="submit" class="btn btn-sm">Re-analyze ({{ analysis_cap - analyses | length }} left)</button>
+      </form>
+      {% endif %}
+    {% endif %}
+  </div>
+
+  {% if analysis_blocked %}
+    <p class="muted">{{ analysis_blocked }} AI analysis is available for FAILED and ERROR results.</p>
+  {% else %}
+    <p class="small muted">Optional. Claude explains the failure and suggests what to check. The explanation may be wrong,
+      and it never changes the outcome above, which the test engine decided.</p>
+    {% if not ai_configured %}
+      <div class="alert alert-info">AI analysis is not configured. Set <span class="mono">ANTHROPIC_API_KEY</span> and restart
+        the application to enable it. Everything else on this page works without it.</div>
+    {% elif analyses | length >= analysis_cap %}
+      <p class="small muted">This result has reached the limit of {{ analysis_cap }} analyses.</p>
+    {% endif %}
+    <details class="small">
+      <summary>What is sent to the AI</summary>
+      <p>The test definition and expected conditions, the check results and error message, the recorded request and
+        response with credentials and secret-looking values redacted and bodies truncated, and the matching endpoint
+        from the OpenAPI specification. The base URL is replaced by a placeholder. Stored credentials, the encryption key
+        and other application secrets are never sent.</p>
+    </details>
+  {% endif %}
+
+  {% for a in analyses %}
+  <article class="analysis">
+    <p class="small muted">{{ "Latest analysis" if loop.first else "Earlier analysis" }} · {{ a.created_at | datetime }}{% if a.model %} · <span class="mono">{{ a.model }}</span>{% endif %}</p>
+    <p>{{ a.summary }}</p>
+    {% if a.confirmed_evidence %}
+    <h3>Confirmed evidence <span class="small muted">(from the recorded result)</span></h3>
+    <ul>{% for item in a.confirmed_evidence %}<li>{{ item }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if a.likely_causes %}
+    <h3>Likely causes</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Cause</th><th>Confidence</th><th>Basis</th><th>Reasoning</th></tr></thead>
+        <tbody>
+          {% for c in a.likely_causes %}
+          <tr>
+            <td class="wrap">{{ c.cause }}</td>
+            <td>{{ c.confidence }}</td>
+            <td><span class="tag {{ 'tag-evidence' if c.basis == 'evidence' else 'tag-hypothesis' }}">{{ "Evidence" if c.basis == "evidence" else "Hypothesis" }}</span></td>
+            <td class="small wrap">{{ c.reasoning }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% if a.possible_explanations %}
+    <h3>Possible explanations <span class="small muted">(unverified)</span></h3>
+    <ul>{% for item in a.possible_explanations %}<li>{{ item }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if a.suggested_actions %}
+    <h3>Suggested debugging steps</h3>
+    <ol>{% for item in a.suggested_actions %}<li>{{ item }}</li>{% endfor %}</ol>
+    {% endif %}
+    {% if a.spec_mismatches %}
+    <h3>Differences from the specification</h3>
+    <ul>{% for item in a.spec_mismatches %}<li>{{ item }}</li>{% endfor %}</ul>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', path='js/copy.js') }}"></script>{% endblock %}

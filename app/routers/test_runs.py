@@ -5,9 +5,11 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.dependencies import get_db, get_project_or_404, get_settings
+from app.dependencies import get_ai_provider, get_db, get_project_or_404, get_settings
 from app.models import Project
-from app.services import secrets_service, specification_service, test_runner
+from app.services import analysis_service, secrets_service, specification_service, test_runner
+from app.services.ai_service import AIProvider
+from app.services.analysis_service import AnalysisError
 from app.services.result_view import build_result_view
 from app.services.test_runner import RunRequestError
 from app.web import flash, redirect, render, verify_csrf
@@ -112,6 +114,30 @@ def run_detail(
     return render(request, "test_runs/detail.html", context)
 
 
+def _load_result(db: Session, project: Project, run_id: int, result_id: int):  # type: ignore[no-untyped-def]
+    run = test_runner.get_run(db, project.id, run_id)
+    result = test_runner.get_result(db, run_id, result_id) if run else None
+    if run is None or result is None:
+        raise HTTPException(status_code=404)
+    return run, result
+
+
+def _analysis_view(analysis) -> dict:  # type: ignore[no-untyped-def]
+    """Plain data for the template (the ORM row links back to the unredacted result)."""
+    details = analysis.details or {}
+    return {
+        "id": analysis.id,
+        "created_at": analysis.created_at,
+        "model": analysis.model,
+        "summary": analysis.analysis,
+        "suggested_actions": analysis.suggested_actions or [],
+        "likely_causes": details.get("likely_causes", []),
+        "confirmed_evidence": details.get("confirmed_evidence", []),
+        "possible_explanations": details.get("possible_explanations", []),
+        "spec_mismatches": details.get("spec_mismatches", []),
+    }
+
+
 @router.get("/runs/{run_id}/results/{result_id}", response_class=HTMLResponse)
 def result_detail(
     request: Request,
@@ -120,12 +146,47 @@ def result_detail(
     project: Project = Depends(get_project_or_404),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    provider: AIProvider | None = Depends(get_ai_provider),
 ) -> HTMLResponse:
-    run = test_runner.get_run(db, project.id, run_id)
-    result = test_runner.get_result(db, run_id, result_id) if run else None
-    if run is None or result is None:
-        raise HTTPException(status_code=404)
+    run, result = _load_result(db, project, run_id, result_id)
     # The template only sees this re-redacted view, never the stored row.
     secrets = secrets_service.values_to_redact(project, settings.encryption_key.get_secret_value())
-    context = {"project": project, "run": run, "result": build_result_view(result, secrets), "nav": "projects"}
+    analyses = [_analysis_view(a) for a in analysis_service.list_analyses(db, result.id)]
+    context = {
+        "project": project,
+        "run": run,
+        "result": build_result_view(result, secrets),
+        "analyses": analyses,
+        "analysis_blocked": analysis_service.not_analyzable_reason(result.status),
+        "ai_configured": provider is not None,
+        "analysis_cap": settings.analysis_max_per_result,
+        "nav": "projects",
+    }
     return render(request, "test_runs/result.html", context)
+
+
+@router.post("/runs/{run_id}/results/{result_id}/analyze", dependencies=[Depends(verify_csrf)])
+def analyze_result(
+    request: Request,
+    run_id: int,
+    result_id: int,
+    reanalyze: str = Form(""),
+    project: Project = Depends(get_project_or_404),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    provider: AIProvider | None = Depends(get_ai_provider),
+) -> Response:
+    run, result = _load_result(db, project, run_id, result_id)
+    try:
+        outcome = analysis_service.analyze_result(
+            db, project=project, run=run, result=result, provider=provider, settings=settings,
+            reanalyze=reanalyze == "1",
+        )
+    except AnalysisError as exc:
+        flash(request, str(exc), "error")
+    else:
+        if outcome.reused:
+            flash(request, "Showing the existing analysis. Use “Re-analyze” for a fresh one.", "info")
+        else:
+            flash(request, "AI analysis added. It explains the failure; the test outcome is unchanged.", "success")
+    return redirect(f"/projects/{project.id}/runs/{run.id}/results/{result.id}#analysis")

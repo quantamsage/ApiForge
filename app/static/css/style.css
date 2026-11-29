@@ -203,3 +203,7 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 8px; font-size: .9rem; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; }
+.analysis { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+.analysis ul, .analysis ol { margin: 0 0 8px; padding-left: 22px; }
+.tag-evidence { background: var(--pass-bg); color: var(--pass); }
+.tag-hypothesis { background: var(--error-bg); color: var(--error); }
