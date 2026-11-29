@@ -4,20 +4,30 @@
 <div class="page-header">
   <div>
     <h1>Dashboard</h1>
-    <p class="muted">Overview of your API testing projects.</p>
+    <p class="muted">Overview of your API testing projects. Every number is computed from stored results by the test engine.</p>
   </div>
 </div>
 
+<h2 class="section-title">Projects and tests</h2>
 <div class="stats">
   <div class="stat"><div class="stat-label">Projects</div><div class="stat-value">{{ stats.total_projects }}</div></div>
-  <div class="stat"><div class="stat-label">Test cases</div><div class="stat-value">{{ stats.total_test_cases }}</div></div>
-  <div class="stat"><div class="stat-label">Test runs</div><div class="stat-value">{{ stats.total_test_runs }}</div></div>
+  <div class="stat"><div class="stat-label">Test cases</div><div class="stat-value">{{ stats.total_test_cases }}</div>
+    <div class="small muted">{{ stats.approved_test_cases }} approved</div></div>
+  <div class="stat"><div class="stat-label">Test runs</div><div class="stat-value">{{ stats.total_test_runs }}</div>
+    <div class="small muted">{{ stats.active_runs }} in progress</div></div>
+  <div class="stat"><div class="stat-label">AI analyses</div><div class="stat-value">{{ stats.total_analyses }}</div></div>
+</div>
+
+<h2 class="section-title">Test results (all runs)</h2>
+<div class="stats">
   <div class="stat"><div class="stat-label">Passed</div><div class="stat-value text-pass">{{ stats.passed_tests }}</div></div>
   <div class="stat"><div class="stat-label">Failed</div><div class="stat-value text-fail">{{ stats.failed_tests }}</div></div>
   <div class="stat"><div class="stat-label">Errors</div><div class="stat-value text-error">{{ stats.error_tests }}</div></div>
+  <div class="stat"><div class="stat-label">Skipped</div><div class="stat-value">{{ stats.skipped_tests }}</div></div>
   <div class="stat">
     <div class="stat-label">Pass rate</div>
-    <div class="stat-value">{{ "%.1f%%" | format(stats.pass_rate) if stats.pass_rate is not none else "—" }}</div>
+    <div class="stat-value" data-testid="pass-rate">{{ "%.1f%%" | format(stats.pass_rate) if stats.pass_rate is not none else "—" }}</div>
+    <div class="small muted">passed ÷ (passed + failed + errors)</div>
   </div>
 </div>
 

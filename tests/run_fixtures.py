@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.security import SecretBox
-from app.models import APISpecification, Project, TestCase
+from app.models import APISpecification, Project, TestCase, TestResult, TestRun
 from app.schemas.test_case import TestDefinition
 from app.services import secrets_service, specification_service
 from app.services.test_generator import store_test
@@ -58,3 +58,43 @@ def add_test(db: Session, project: Project, spec: APISpecification | None, appro
         test_case.review_status = "approved"
         db.commit()
     return test_case
+
+
+def seed_run(
+    db: Session,
+    project: Project,
+    statuses: list[str],
+    *,
+    status: str = "completed",
+    started_at: Any = None,
+    duration: float | None = 1.5,
+) -> TestRun:
+    """Insert a run with one result per status (no network, no engine)."""
+    from app.core.database import utcnow
+
+    counts = {s: statuses.count(s) for s in ("PASSED", "FAILED", "ERROR", "SKIPPED")}
+    run = TestRun(
+        project_id=project.id,
+        status=status,
+        total_tests=len(statuses),
+        passed_tests=counts["PASSED"],
+        failed_tests=counts["FAILED"],
+        error_tests=counts["ERROR"],
+        skipped_tests=counts["SKIPPED"],
+        started_at=started_at or utcnow(),
+        completed_at=None if status in ("pending", "running") else utcnow(),
+        duration=duration,
+        base_url=project.base_url,
+    )
+    db.add(run)
+    db.flush()
+    for i, result_status in enumerate(statuses):
+        db.add(TestResult(
+            test_run_id=run.id,
+            status=result_status,
+            test_name=f"Seeded test {i + 1}",
+            http_method="GET",
+            endpoint_path="/pets/{petId}",
+        ))
+    db.commit()
+    return run

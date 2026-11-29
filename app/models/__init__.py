@@ -6,7 +6,7 @@ from app.models.project import AUTH_TYPES, Project, ProjectSecret
 from app.models.specification import APISpecification
 from app.models.test_case import TestCase
 from app.models.test_result import TestResult
-from app.models.test_run import TestRun
+from app.models.test_run import TestRun, run_outcome
 
 __all__ = [
     "AUTH_TYPES",
@@ -19,4 +19,5 @@ __all__ = [
     "TestCase",
     "TestResult",
     "TestRun",
+    "run_outcome",
 ]

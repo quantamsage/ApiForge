@@ -15,6 +15,22 @@ if TYPE_CHECKING:
 RUN_STATUSES = ("pending", "running", "completed", "failed", "cancelled")
 
 
+def run_outcome(status: str, passed: int, failed: int, error: int) -> str:
+    """Overall verdict of a run, derived only from the engine's counters.
+
+    RUNNING while active, INCOMPLETE if the run stopped early, FAILED when any
+    test failed or errored, PASSED when at least one test passed and none
+    failed, and SKIPPED when nothing was executed.
+    """
+    if status in ("pending", "running"):
+        return "RUNNING"
+    if status != "completed":
+        return "INCOMPLETE"
+    if failed or error:
+        return "FAILED"
+    return "PASSED" if passed else "SKIPPED"
+
+
 class TestRun(Base):
     __tablename__ = "test_runs"
     __test__ = False
@@ -55,6 +71,15 @@ class TestRun(Base):
     @property
     def completed_tests(self) -> int:
         return self.passed_tests + self.failed_tests + self.error_tests + self.skipped_tests
+
+    @property
+    def outcome(self) -> str:
+        return run_outcome(self.status, self.passed_tests, self.failed_tests, self.error_tests)
+
+    @property
+    def pass_rate(self) -> float | None:
+        executed = self.passed_tests + self.failed_tests + self.error_tests
+        return round(100 * self.passed_tests / executed, 1) if executed else None
 
     @property
     def finished(self) -> bool:

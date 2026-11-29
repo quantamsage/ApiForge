@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.security import EncryptionNotConfiguredError, SecretBox
-from app.models import APISpecification, Project, TestCase, TestResult, TestRun
+from app.models import AIAnalysis, APISpecification, Project, TestCase, TestResult, TestRun
 from app.schemas.project import DashboardStats, ProjectCounts, ProjectForm, RecentRun
 from app.services import secrets_service
 
@@ -140,7 +140,9 @@ def recent_runs(db: Session, project_id: int | None = None, limit: int = RECENT_
             passed_tests=run.passed_tests,
             failed_tests=run.failed_tests,
             error_tests=run.error_tests,
+            skipped_tests=run.skipped_tests,
             started_at=run.started_at,
+            completed_at=run.completed_at,
             duration=run.duration,
         )
         for run, name in db.execute(query)
@@ -148,13 +150,23 @@ def recent_runs(db: Session, project_id: int | None = None, limit: int = RECENT_
 
 
 def dashboard_stats(db: Session) -> DashboardStats:
+    """Global statistics, computed with SQL aggregates (no rows are loaded except recent runs)."""
+
+    def count(query) -> int:  # type: ignore[no-untyped-def]
+        return db.scalar(query) or 0
+
     status_counts = dict(db.execute(select(TestResult.status, func.count()).group_by(TestResult.status)).all())
     return DashboardStats(
-        total_projects=db.scalar(select(func.count()).select_from(Project)) or 0,
-        total_test_cases=db.scalar(select(func.count()).select_from(TestCase)) or 0,
-        total_test_runs=db.scalar(select(func.count()).select_from(TestRun)) or 0,
+        total_projects=count(select(func.count()).select_from(Project)),
+        total_test_cases=count(select(func.count()).select_from(TestCase)),
+        approved_test_cases=count(select(func.count()).select_from(TestCase).where(TestCase.review_status == "approved")),
+        total_test_runs=count(select(func.count()).select_from(TestRun)),
+        active_runs=count(select(func.count()).select_from(TestRun).where(TestRun.status.in_(("pending", "running")))),
+        total_results=sum(status_counts.values()),
         passed_tests=status_counts.get("PASSED", 0),
         failed_tests=status_counts.get("FAILED", 0),
         error_tests=status_counts.get("ERROR", 0),
+        skipped_tests=status_counts.get("SKIPPED", 0),
+        total_analyses=count(select(func.count()).select_from(AIAnalysis)),
         recent_runs=recent_runs(db),
     )

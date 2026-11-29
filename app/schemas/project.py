@@ -105,6 +105,12 @@ class ProjectForm(BaseModel):
         return {"value": value.get_secret_value()}
 
 
+def _pass_rate(passed: int, failed: int, error: int) -> float | None:
+    """Share of executed tests that passed (skipped tests excluded)."""
+    executed = passed + failed + error
+    return round(100 * passed / executed, 1) if executed else None
+
+
 class RecentRun(BaseModel):
     id: int
     project_id: int
@@ -114,24 +120,40 @@ class RecentRun(BaseModel):
     passed_tests: int
     failed_tests: int
     error_tests: int
+    skipped_tests: int = 0
     started_at: datetime
+    completed_at: datetime | None = None
     duration: float | None
+
+    @property
+    def outcome(self) -> str:
+        from app.models.test_run import run_outcome
+
+        return run_outcome(self.status, self.passed_tests, self.failed_tests, self.error_tests)
+
+    @property
+    def pass_rate(self) -> float | None:
+        return _pass_rate(self.passed_tests, self.failed_tests, self.error_tests)
 
 
 class DashboardStats(BaseModel):
     total_projects: int
     total_test_cases: int
+    approved_test_cases: int = 0
     total_test_runs: int
+    active_runs: int = 0
+    total_results: int = 0
     passed_tests: int
     failed_tests: int
     error_tests: int
+    skipped_tests: int = 0
+    total_analyses: int = 0
     recent_runs: list[RecentRun]
 
     @property
     def pass_rate(self) -> float | None:
         """Share of executed tests that passed (skipped tests excluded)."""
-        executed = self.passed_tests + self.failed_tests + self.error_tests
-        return round(100 * self.passed_tests / executed, 1) if executed else None
+        return _pass_rate(self.passed_tests, self.failed_tests, self.error_tests)
 
 
 class ProjectCounts(BaseModel):
