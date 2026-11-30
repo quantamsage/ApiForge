@@ -20,6 +20,7 @@
   </header>
 
   <main class="container">
+    {% if project is defined and project and project.id %}{% include "_project_nav.html" %}{% endif %}
     {% for f in flashes %}
     <div class="alert alert-{{ f.category }}">{{ f.message }}</div>
     {% endfor %}

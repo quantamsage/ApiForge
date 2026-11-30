@@ -1,0 +1,24 @@
+{# Section navigation shown on every page that belongs to a project. #}
+{% set base = "/projects/%d" % project.id %}
+{% set path = request.url.path %}
+{% set items = [
+  ("overview", base, "Overview"),
+  ("specifications", base ~ "/specifications", "Specification"),
+  ("endpoints", base ~ "/endpoints", "Endpoints"),
+  ("test-cases", base ~ "/test-cases", "Test cases"),
+  ("run", base ~ "/runs/new", "Run tests"),
+  ("runs", base ~ "/runs", "Run history"),
+] %}
+{% if path.startswith(base ~ "/specifications") %}{% set current = "specifications" %}
+{% elif path.startswith(base ~ "/endpoints") %}{% set current = "endpoints" %}
+{% elif path.startswith(base ~ "/test-cases") or path.startswith(base ~ "/generation-jobs") %}{% set current = "test-cases" %}
+{% elif path == base ~ "/runs/new" %}{% set current = "run" %}
+{% elif path.startswith(base ~ "/runs") %}{% set current = "runs" %}
+{% elif path == base or path == base ~ "/edit" %}{% set current = "overview" %}
+{% else %}{% set current = "" %}{% endif %}
+<nav class="project-nav" aria-label="Project sections">
+  <span class="project-nav-name">{{ project.name }}</span>
+  {% for key, href, label in items %}
+  <a href="{{ href }}"{% if key == current %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
