@@ -20,8 +20,36 @@ ApiForge is a single-user developer tool without accounts. Run it on your own
 machine (or behind your own authentication) and only test APIs that you own or
 are explicitly authorized to test.
 
+## Screenshots
+
+Captured from the running app with `samples/petstore.yaml` and the bundled
+mock API. Stored credentials only ever appear as `[REDACTED]`.
+
+![Dashboard with project, test case and run totals, a 90% pass rate and the two most recent runs](docs/screenshots/dashboard.png)
+*Dashboard: totals, pass rate and recent runs, computed from stored results.*
+
+![Endpoint explorer for the Sample Pet Store spec, with POST /pets expanded to show its request body, responses and security](docs/screenshots/endpoints.png)
+*Endpoint explorer: every operation of the uploaded OpenAPI spec.*
+
+![Test cases page listing 14 AI-generated positive, negative and edge-case tests, all pending review](docs/screenshots/test-cases.png)
+*AI-generated tests wait for review; only approved tests are executed.*
+
+![Run #2 with 14 tests: 12 passed and 2 failed, listed with method, endpoint, failure details and timing](docs/screenshots/run.png)
+*A test run: counters and per-test outcomes decided by the deterministic engine.*
+
+![Failed result for "Create a pet with valid data": checks with expected and actual values, and the request with the Authorization header redacted](docs/screenshots/result.png)
+*A failed result: each check, plus the recorded request with credentials redacted.*
+
+![AI failure analysis of a test that expected 400 but received 422, with confirmed evidence, likely causes, debugging steps and spec differences](docs/screenshots/ai-analysis.png)
+*On-demand AI failure analysis, separating evidence from hypotheses.*
+
+<img src="docs/screenshots/run-mobile.png" width="300" alt="Run page on a phone-width screen, with stacked counters and a scrollable results table">
+
+*The run page at phone width (390px).*
+
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Five-minute demo](#five-minute-demo)
 - [Features](#features)
 - [Technology stack](#technology-stack)
