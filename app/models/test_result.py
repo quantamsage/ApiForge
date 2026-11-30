@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, DateTime, Float, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, utcnow
@@ -23,6 +23,10 @@ class TestResult(Base):
         CheckConstraint(f"status IN {RESULT_STATUSES}", name="status_valid"),
         # A test case is recorded at most once per run.
         UniqueConstraint("test_run_id", "test_case_id", name="uq_test_results_run_case"),
+        # Covering indexes for the dashboard's per-status totals and for a run's
+        # results filtered by status, so neither reads the large JSON snapshots.
+        Index("ix_test_results_status", "status"),
+        Index("ix_test_results_run_status", "test_run_id", "status"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

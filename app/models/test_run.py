@@ -41,6 +41,8 @@ class TestRun(Base):
             name="counts_non_negative",
         ),
         Index("ix_test_runs_project_started", "project_id", "started_at"),
+        # Newest runs across all projects (dashboard "recent runs").
+        Index("ix_test_runs_started", "started_at"),
         # At most one active (pending/running) run per project, enforced by the
         # database so two concurrent "start run" requests cannot both succeed.
         Index(
