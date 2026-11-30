@@ -5,7 +5,10 @@ plus a few endpoints that exercise the execution engine's protections.
 
 Run it with::
 
-    uvicorn scripts.mock_api:app --port 9000
+    python scripts/mock_api.py               # http://127.0.0.1:9000
+    python scripts/mock_api.py --port 9100   # another port
+
+(or ``uvicorn scripts.mock_api:app --port 9000``)
 
 then create a project with base URL ``http://127.0.0.1:9000`` and set::
 
@@ -126,3 +129,20 @@ def not_json() -> PlainTextResponse:
 def redirect(to: str = "/health") -> RedirectResponse:
     """Open redirect on purpose: the engine must re-check every location."""
     return RedirectResponse(to, status_code=302)
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    import uvicorn
+
+    parser = argparse.ArgumentParser(description="Local mock Pet Store API for trying ApiForge.")
+    parser.add_argument("--host", default="127.0.0.1", help="interface to listen on (default 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=9000, help="port to listen on (default 9000)")
+    args = parser.parse_args(argv)
+    print(f"Mock Pet Store API on http://{args.host}:{args.port} (bearer token: {TOKEN})")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
