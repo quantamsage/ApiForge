@@ -107,11 +107,13 @@ legend { font-weight: 600; padding: 0 6px; }
 /* Tables */
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-th, td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
 th { background: #fafbfc; font-weight: 600; }
 tbody tr:last-child td { border-bottom: none; }
 tbody tr:hover { background: #fafbfc; }
 th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.when { white-space: normal; }
+td.when span { white-space: nowrap; }
 
 /* Status badges */
 .status { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .75rem; font-weight: 600; text-transform: uppercase; background: #eef0f3; color: #475467; }

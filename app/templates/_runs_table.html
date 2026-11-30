@@ -1,4 +1,6 @@
 {# Expects `runs`: list of RecentRun or TestRun; `show_project` (bool). #}
+{# Date and time may wrap onto two lines so the table fits the page width. #}
+{% macro when(value) %}{% set parts = (value | datetime).split(", ", 1) %}<span>{{ parts[0] }}{{ "," if parts | length > 1 }}</span>{% if parts | length > 1 %} <span>{{ parts[1] }}</span>{% endif %}{% endmacro %}
 <div class="table-wrap">
   <table>
     <thead>
@@ -31,8 +33,8 @@
         <td class="num">{{ run.error_tests }}</td>
         <td class="num">{{ run.skipped_tests }}</td>
         <td class="num">{{ "%.1f%%" | format(run.pass_rate) if run.pass_rate is not none else "—" }}</td>
-        <td class="muted">{{ run.started_at | datetime }}</td>
-        <td class="muted">{{ run.completed_at | datetime }}</td>
+        <td class="muted when">{{ when(run.started_at) }}</td>
+        <td class="muted when">{{ when(run.completed_at) }}</td>
         <td class="num">{{ run.duration | duration }}</td>
       </tr>
       {% endfor %}
