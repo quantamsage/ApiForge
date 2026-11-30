@@ -75,8 +75,153 @@ _QUANTIFIED_ALTERNATION_RE = re.compile(r"\([^)]*\|[^)]*\)\s*[+*{]")
 _BACKREFERENCE_RE = re.compile(r"\\[1-9]|\(\?P=")
 
 
+# Quantifier budgets. Adjacent unbounded quantifiers that can match the same
+# characters (a*a*a*b, .*x.*x.*x) backtrack polynomially, and many optional items
+# (a?a?a?...aaa) exponentially, even without nesting. A pattern is split into
+# segments at literal characters that no unbounded atom can match (the "@" in
+# [a-z]+@[a-z]+): backtracking cannot move across such a separator, so the
+# budgets below apply per segment, with a looser cap on the whole pattern.
+MAX_UNBOUNDED_PER_SEGMENT = 2
+MAX_UNBOUNDED_TOTAL = 4
+MAX_VARIABLE_PER_SEGMENT = 6
+MAX_VARIABLE_TOTAL = 10
+_LARGE_REPEAT = 16
+_BRACE_QUANTIFIER_RE = re.compile(r"\{(\d*)(,?)(\d*)\}")
+
+
+def _skip_class(pattern: str, i: int) -> int:
+    """Index just after the character class starting at ``pattern[i] == '['``."""
+    n = len(pattern)
+    i += 1
+    if i < n and pattern[i] == "^":
+        i += 1
+    if i < n and pattern[i] == "]":  # a leading ] is a literal
+        i += 1
+    while i < n and pattern[i] != "]":
+        i += 2 if pattern[i] == "\\" else 1
+    return i + 1
+
+
+def _skip_group(pattern: str, i: int) -> int:
+    """Index just after the group starting at ``pattern[i] == '('``."""
+    depth, n = 0, len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "[":
+            i = _skip_class(pattern, i)
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return n
+
+
+def _quantifier_at(pattern: str, i: int) -> tuple[str | None, int]:
+    """Kind of quantifier at ``i`` ("unbounded", "variable" or None) and the index after it."""
+    if i >= len(pattern):
+        return None, i
+    ch = pattern[i]
+    kind: str | None = None
+    if ch in "*+":
+        kind, i = "unbounded", i + 1
+    elif ch == "?":
+        kind, i = "variable", i + 1
+    elif ch == "{":
+        m = _BRACE_QUANTIFIER_RE.match(pattern, i)
+        if not (m and (m.group(1) or m.group(3))):
+            return None, i
+        low, comma, high = m.group(1), m.group(2), m.group(3)
+        if comma and (not high or int(high) > _LARGE_REPEAT):
+            kind = "unbounded"
+        elif comma and high != low:
+            kind = "variable"
+        i = m.end()
+    else:
+        return None, i
+    if i < len(pattern) and pattern[i] in "?+":  # lazy or possessive modifier
+        i += 1
+    return kind, i
+
+
+def _tokens(pattern: str) -> list[tuple[str, str | None]]:
+    """Top-level (atom source, quantifier kind) pairs; groups are analysed recursively."""
+    tokens: list[tuple[str, str | None]] = []
+    i, n = 0, len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == "\\":
+            j = i + 2
+        elif ch == "[":
+            j = _skip_class(pattern, i)
+        elif ch == "(":
+            j = _skip_group(pattern, i)
+        else:
+            j = i + 1
+        atom = pattern[i:j]
+        kind, i = _quantifier_at(pattern, j)
+        tokens.append((atom, kind))
+        if atom.startswith("(") and len(atom) > 2:
+            inner = atom[1:-1]
+            if inner.startswith("?"):  # (?:...), (?P<name>...), lookarounds
+                inner = re.sub(r"^\?(?:P<\w+>|<?[=!]|[:>]|[aiLmsux-]+:)?", "", inner)
+            tokens.extend(("(", k) for _a, k in _tokens(inner) if k)  # inner quantifiers count, never separate
+    return tokens
+
+
+def _literal_char(atom: str) -> str | None:
+    if len(atom) == 1 and atom not in ".^$|()[]{}*+?":
+        return atom
+    if len(atom) == 2 and atom[0] == "\\" and not atom[1].isalnum():
+        return atom[1]
+    return None
+
+
+def _budget_problem(pattern: str) -> str | None:
+    tokens = _tokens(pattern)
+    unbounded_atoms = [a for a, k in tokens if k == "unbounded"]
+
+    def separates(char: str) -> bool:
+        for atom in unbounded_atoms:
+            try:
+                if atom == "(" or re.fullmatch(atom, char, re.S):
+                    return False
+            except re.error:
+                return False
+        return True
+
+    total_unbounded = total_variable = seg_unbounded = seg_variable = 0
+    for atom, kind in tokens:
+        if kind is None:
+            char = _literal_char(atom)
+            if char is not None and separates(char):
+                seg_unbounded = seg_variable = 0
+            continue
+        total_variable += 1
+        seg_variable += 1
+        if kind == "unbounded":
+            total_unbounded += 1
+            seg_unbounded += 1
+        if seg_unbounded > MAX_UNBOUNDED_PER_SEGMENT or total_unbounded > MAX_UNBOUNDED_TOTAL:
+            return "too many unbounded quantifiers (*, +, {n,}) that can match the same text"
+        if seg_variable > MAX_VARIABLE_PER_SEGMENT or total_variable > MAX_VARIABLE_TOTAL:
+            return "too many variable quantifiers (*, +, ?, {n,m})"
+        if seg_unbounded == MAX_UNBOUNDED_PER_SEGMENT and seg_variable - seg_unbounded > 1:
+            return "two adjacent unbounded quantifiers may be combined with at most one optional part"
+    return None
+
+
 def regex_problem(pattern: str) -> str | None:
     """Why a regular expression is unsafe to run against untrusted text, or None."""
+    problem = _budget_problem(pattern)
+    if problem:
+        return problem
     if _NESTED_QUANTIFIER_RE.search(pattern):
         return "nested quantifiers are not allowed"
     if _QUANTIFIED_ALTERNATION_RE.search(pattern):

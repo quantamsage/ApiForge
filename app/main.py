@@ -19,7 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.core.config import Settings, get_settings
 from app.core.database import create_db_engine, create_session_factory
-from app.core.http_headers import SecurityHeadersMiddleware, security_header_items
+from app.core.http_headers import RequestSizeLimitMiddleware, SecurityHeadersMiddleware, security_header_items
 from app.routers import dashboard, projects, specifications, test_cases, test_runs
 from app.services.ai_service import build_provider
 from app.services.test_generator import mark_interrupted_jobs
@@ -76,7 +76,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         same_site="lax",
         https_only=settings.session_https_only,
     )
-    # Added last, so it wraps the session middleware and sees every response.
+    # Uploads may use the whole MAX_UPLOAD_SIZE_MB; the margin covers multipart framing,
+    # so files just over the limit still get the friendly message from the upload page.
+    app.add_middleware(RequestSizeLimitMiddleware, max_bytes=settings.max_upload_size_bytes + 256 * 1024)
+    # Added last, so it wraps everything else and sees every response.
     app.add_middleware(SecurityHeadersMiddleware)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 

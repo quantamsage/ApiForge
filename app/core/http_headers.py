@@ -61,3 +61,49 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+_TOO_LARGE_PAGE = (
+    b"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Request too large</title>"
+    b"<link rel=\"stylesheet\" href=\"/static/css/style.css\"></head><body><main class=\"container\">"
+    b"<div class=\"card empty-state\"><h1>413</h1><p class=\"muted\">The request is larger than this "
+    b"application accepts. Specifications are limited by MAX_UPLOAD_SIZE_MB.</p>"
+    b"<a class=\"btn btn-primary\" href=\"/\">Back to dashboard</a></div></main></body></html>"
+)
+
+
+class RequestSizeLimitMiddleware:
+    """Refuse request bodies larger than ``max_bytes`` before anything parses them.
+
+    Form and multipart parsing would otherwise spool an arbitrarily large body to
+    memory or disk before the upload handler can apply its own size check. Bodies
+    without a Content-Length (chunked uploads) are refused, since browsers always
+    send one for forms.
+    """
+
+    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        headers = dict(scope.get("headers") or [])
+        length = headers.get(b"content-length")
+        if length is None and headers.get(b"transfer-encoding"):
+            await self._refuse(send, 411)
+            return
+        if length is not None and (not length.isdigit() or int(length) > self.max_bytes):
+            await self._refuse(send, 413)
+            return
+        await self.app(scope, receive, send)
+
+    async def _refuse(self, send: Send, status: int) -> None:
+        await send({
+            "type": "http.response.start",
+            "status": status,
+            "headers": [(b"content-type", b"text/html; charset=utf-8"), (b"connection", b"close"),
+                        (b"content-length", str(len(_TOO_LARGE_PAGE)).encode())],
+        })
+        await send({"type": "http.response.body", "body": _TOO_LARGE_PAGE})

@@ -21,7 +21,9 @@ from typing import Any
 
 from app.schemas.test_case import ResponseCondition, regex_problem
 
-MAX_MATCH_SUBJECT = 10_000  # characters a regex is applied to
+# Characters a regex is applied to. Together with the quantifier limits in
+# regex_problem this bounds the worst-case matching time per value.
+MAX_MATCH_SUBJECT = 1_000
 MAX_SCHEMA_ERRORS = 10
 MAX_SCHEMA_DEPTH = 64
 _TOKEN_RE = re.compile(r"\.([A-Za-z_][A-Za-z0-9_\-]*)|\[(\d+)\]")

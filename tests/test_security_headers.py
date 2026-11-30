@@ -68,3 +68,33 @@ def test_scripts_are_served_from_self(client: TestClient) -> None:
     sources = re.findall(r'<script src="([^"]+)"', html)
     assert sources and all(s.startswith("http://testserver/static/") or s.startswith("/static/") for s in sources)
     assert client.get("/static/js/app.js").status_code == 200
+
+
+def test_oversized_request_bodies_are_refused_before_parsing(client: TestClient, settings) -> None:
+    from tests.conftest import csrf
+
+    token = csrf(client)
+    project_id = project_id_from(create_project(client))
+    too_big = b"x" * (settings.max_upload_size_bytes + 300 * 1024)
+    response = client.post(
+        f"/projects/{project_id}/specifications",
+        data={"csrf_token": token},
+        files={"file": ("huge.yaml", too_big)},
+    )
+    assert response.status_code == 413 and "larger than this application accepts" in response.text
+    assert_secure_headers(response)
+    # Slightly over the limit: the upload page itself explains the problem.
+    response = client.post(
+        f"/projects/{project_id}/specifications",
+        data={"csrf_token": token},
+        files={"file": ("big.yaml", b"x" * (settings.max_upload_size_bytes + 10))},
+    )
+    assert response.status_code == 400 and "MB limit" in response.text
+
+
+def test_chunked_bodies_without_length_are_refused(client: TestClient) -> None:
+    def chunks():
+        yield b"csrf_token=x"
+
+    response = client.post("/projects", content=chunks(), headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert response.status_code == 411

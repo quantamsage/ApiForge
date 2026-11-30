@@ -1,4 +1,5 @@
 import json
+import time
 
 import httpx
 import pytest
@@ -313,3 +314,45 @@ def test_dangerous_regex_patterns_rejected() -> None:
     for pattern in ("(a+)+$", "(a|aa)*$", r"(\w+)\1"):
         with pytest.raises(ValidationError):
             ResponseCondition(type="json_path_matches", path="$.name", value=pattern)
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "a*a*a*b",  # polynomial backtracking without nesting
+        ".*.*.*x",
+        "a{0,1000}a{0,1000}a{0,1000}b",
+        "a?" * 10 + "a" * 10,  # exponential: many optional items
+        "a*a?a?a?a*b",
+        "[ax]*[ax]*x[ax]*[ax]*b",  # the separator is matched by the quantified atoms
+    ],
+)
+def test_backtracking_heavy_patterns_rejected(pattern: str) -> None:
+    from app.schemas.test_case import regex_problem
+
+    assert regex_problem(pattern) is not None
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z?$", r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$", r"^[A-Z]{2}\d+$",
+     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", r"[*+?{]"],
+)
+def test_ordinary_patterns_still_allowed(pattern: str) -> None:
+    from app.schemas.test_case import regex_problem
+
+    assert regex_problem(pattern) is None
+
+
+def test_worst_allowed_pattern_on_hostile_value_is_bounded() -> None:
+    """The slowest patterns that pass the rules, on a long adversarial value, finish quickly."""
+    from app.schemas.test_case import ResponseCondition
+    from app.services.response_validator import CapturedResponse, evaluate
+
+    body = json.dumps({"v": "a" * 50_000}).encode()
+    response = CapturedResponse(200, [("Content-Type", "application/json")], body)
+    started = time.monotonic()
+    for pattern in ("a*a*b", "a*a?a*b", "a*a*xa*a*b", "a*a?a?a?a?a?b"):
+        condition = ResponseCondition(type="json_path_matches", path="$.v", value=pattern)
+        evaluate([200], [condition], response, None)
+    assert time.monotonic() - started < 6.0
