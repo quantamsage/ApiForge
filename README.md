@@ -1,5 +1,7 @@
 # ApiForge
 
+[![CI](https://github.com/quantamsage/ApiForge/actions/workflows/ci.yml/badge.svg)](https://github.com/quantamsage/ApiForge/actions/workflows/ci.yml)
+
 ApiForge is an AI-assisted API testing platform. You upload an OpenAPI
 specification, Claude proposes test scenarios, you review them, and a
 deterministic engine executes the approved tests against your API and records
@@ -143,7 +145,7 @@ and the automated test suite runs the whole workflow with a fake AI.
 
 ## Technology stack
 
-- Python 3.10+, FastAPI, Jinja2 server-rendered templates, plain CSS and a few
+- Python 3.11+, FastAPI, Jinja2 server-rendered templates, plain CSS and a few
   small static scripts (no frontend framework; everything works without JavaScript)
 - SQLite with SQLAlchemy 2 and Alembic migrations
 - HTTPX for the execution engine (pinned connections, manual redirects)
@@ -228,7 +230,7 @@ previous process are marked failed and their partial results are kept.
 
 ## Installation
 
-Requirements: Python 3.10 or newer and `pip`. No other services are needed.
+Requirements: Python 3.11 or newer and `pip` (CI runs the test suite on 3.11, 3.12 and 3.13). No other services are needed.
 
 ```bash
 git clone <repository-url> ApiForge
