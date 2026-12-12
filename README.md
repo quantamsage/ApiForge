@@ -1,6 +1,7 @@
 # ApiForge
 
 [![CI](https://github.com/quantamsage/ApiForge/actions/workflows/ci.yml/badge.svg)](https://github.com/quantamsage/ApiForge/actions/workflows/ci.yml)
+[![Security](https://github.com/quantamsage/ApiForge/actions/workflows/security.yml/badge.svg)](https://github.com/quantamsage/ApiForge/actions/workflows/security.yml)
 
 ApiForge is an AI-assisted API testing platform. You upload an OpenAPI
 specification, Claude proposes test scenarios, you review them, and a

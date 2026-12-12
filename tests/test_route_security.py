@@ -19,16 +19,35 @@ from app.web import verify_csrf
 from tests.conftest import csrf
 from tests.run_fixtures import add_test, make_project, seed_run
 
+try:  # FastAPI 0.164+
+    from fastapi.routing import iter_route_contexts
+except ImportError:  # older FastAPI lists every route directly in app.routes
+    iter_route_contexts = None
+
 _PARAM_RE = re.compile(r"\{(\w+)\}")
 # Every path parameter used by the app must be listed here (a new one fails the test).
 KNOWN_PARAMS = {"project_id", "spec_id", "test_case_id", "job_id", "run_id", "result_id"}
 
 
-def _routes(app: FastAPI, method: str) -> list[APIRoute]:
-    return [r for r in app.routes if isinstance(r, APIRoute) and method in r.methods]
+def _api_routes(app: FastAPI) -> list:
+    """Every API route with its effective path, methods and dependencies.
+
+    FastAPI 0.164+ keeps each included router as one wrapper entry in app.routes, so
+    walking app.routes alone finds none of the app's own routes. iter_route_contexts
+    flattens the wrappers. The length check stops every test below from passing
+    vacuously if the route table is ever read wrongly again.
+    """
+    entries = iter_route_contexts(app.routes) if iter_route_contexts else app.routes
+    routes = [r for r in entries if isinstance(getattr(r, "original_route", r), APIRoute)]
+    assert len(routes) >= 26, f"route table looks incomplete: {[r.path for r in routes]}"
+    return routes
 
 
-def _depends_on(route: APIRoute, call) -> bool:  # type: ignore[no-untyped-def]
+def _routes(app: FastAPI, method: str) -> list:
+    return [r for r in _api_routes(app) if method in r.methods]
+
+
+def _depends_on(route, call) -> bool:  # type: ignore[no-untyped-def]
     stack = list(route.dependant.dependencies)
     while stack:
         dep = stack.pop()
@@ -72,10 +91,9 @@ def _snapshot(db: Session) -> tuple:
 
 
 def test_route_table_only_uses_known_path_parameters(app: FastAPI) -> None:
-    for route in app.routes:
-        if isinstance(route, APIRoute):
-            unknown = set(_PARAM_RE.findall(route.path)) - KNOWN_PARAMS
-            assert not unknown, f"{route.path}: add {unknown} to KNOWN_PARAMS and to the fixtures"
+    for route in _api_routes(app):
+        unknown = set(_PARAM_RE.findall(route.path)) - KNOWN_PARAMS
+        assert not unknown, f"{route.path}: add {unknown} to KNOWN_PARAMS and to the fixtures"
 
 
 def test_every_post_route_requires_csrf(app: FastAPI) -> None:
@@ -104,8 +122,8 @@ def test_every_post_route_rejects_missing_or_wrong_tokens(app: FastAPI, client: 
 
 
 def test_every_project_route_is_scoped_to_its_project(app: FastAPI) -> None:
-    for route in app.routes:
-        if isinstance(route, APIRoute) and "{project_id}" in route.path:
+    for route in _api_routes(app):
+        if "{project_id}" in route.path:
             assert _depends_on(route, get_project_or_404), f"{route.path} does not load the project"
 
 
@@ -115,9 +133,7 @@ def test_child_ids_from_another_project_are_rejected(app: FastAPI, client: TestC
     token = csrf(client)
     before = _snapshot(db)
     checked = 0
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
-            continue
+    for route in _api_routes(app):
         params = set(_PARAM_RE.findall(route.path)) - {"project_id"}
         if not params:
             continue
